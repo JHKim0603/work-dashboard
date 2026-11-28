@@ -36,6 +36,16 @@ on:
     # on-time run at 05:12 costs nothing but an early mail. If the drift keeps growing, moving
     # slots earlier is chasing it; the real fix is an outside scheduler calling workflow_dispatch
     # at a fixed time, which needs a GitHub token kept somewhere outside this repo.
+    # 2026-11-28: the queue delay reached 4-10 hours (11/18-28: the 05:12 slot landed 09:18-11:47 KST, some
+    # days the 13:41 slot after midnight), so the mail now goes out at 08:00 sharp instead of on the first run.
+    # Evening and night slots below aim to land between 03:00 and 07:30 KST, where the run waits for 07:30, builds,
+    # and sends at 08:00 (see 'Hold early runs for the 08:00 mail'). The morning slots stay as fallbacks.
+    - cron: '23 7 * * *'     # KST 16:23
+    - cron: '41 9 * * *'     # KST 18:41
+    - cron: '23 11 * * *'    # KST 20:23
+    - cron: '17 13 * * *'    # KST 22:17
+    - cron: '23 15 * * *'    # KST 00:23
+    - cron: '13 17 * * *'    # KST 02:13
     - cron: '12 20 * * *'
     - cron: '18 21 * * *'
     - cron: '06 22 * * *'
@@ -71,6 +81,26 @@ jobs:
       CI: true
     steps:
       - uses: actions/checkout@v7
+
+      # 08시 메일(2026-11-28, 사용자 요청: "3개 대시보드는 매일 내가 설정한 이메일로 08시에 도착하게").
+      # GitHub 예약 실행은 4~10시간 늦게 시작한다(11/18~28 실측: 06:14 예약 → 11~14시, 13:43 예약 → 다음날 0시대).
+      # 그래서 전날 저녁·밤에도 예약을 걸어 두고, KST 03:00~07:30 사이에 시작한 실행은 07:30 까지 기다렸다가 자료를 받는다
+      # (03:00 보다 일찍부터 기다리면 수집·08:00 대기까지 합쳐 실행 제한 6시간에 걸린다).
+      # 메일은 07:30 이후에만 만들고, 08:00 전이면 08:00:00 까지 기다렸다 보낸다(아래 'Wait until 08:00 KST').
+      # 07:30 전에 시작한 실행은 메일을 보내지 않는다(자정 발송 방지). 오늘 이미 보냈으면 기다리지 않는다.
+      - name: Hold early runs for the 08:00 mail
+        if: github.event_name == 'schedule'
+        run: |
+          now=$(date +%s); d=$(TZ=Asia/Seoul date +%F)
+          t0=$(TZ=Asia/Seoul date -d "$d 03:00" +%s); t1=$(TZ=Asia/Seoul date -d "$d 07:30" +%s)
+          last=$(cat .last-digest 2>/dev/null | tr -d '[:space:]')
+          if [[ "$last" != "$d" && $now -ge $t0 && $now -lt $t1 ]]; then
+            echo "KST $(TZ=Asia/Seoul date +%H:%M) 시작: 07:30 까지 $(( (t1 - now) / 60 ))분 기다린 뒤 자료를 받습니다"
+            sleep $(( t1 - now ))
+          else
+            echo "기다리지 않음(KST $(TZ=Asia/Seoul date +%H:%M), 마지막 발송 ${last:-없음})"
+          fi
+
 
       # news-filter.ps1 은 stockdashboard·work-dashboard 가 똑같이 쓰는 뉴스 제목 거르기다. 한쪽만 고치면 다른 쪽과
       # 어긋나므로 실행 때마다 stockdashboard 의 같은 파일과 비교해 다르면 경고만 남긴다(배포는 막지 않는다).
@@ -138,9 +168,13 @@ jobs:
             exit 0
           fi
           last=$(cat .last-digest 2>/dev/null | tr -d '[:space:]')
+          hm=$(TZ=Asia/Seoul date +%H%M)
           if [[ "$last" == "$today" ]]; then
             echo "send=false" >> "$GITHUB_OUTPUT"
             echo "already delivered for $today KST - skipping mail"
+          elif (( 10#$hm < 730 )); then
+            echo "send=false" >> "$GITHUB_OUTPUT"
+            echo "KST $hm: 07:30 전 실행은 보내지 않습니다(아침 메일은 08:00, 자정 발송 방지)"
           else
             echo "send=true" >> "$GITHUB_OUTPUT"
             echo "last delivery was '${last:-never}', today is $today KST - sending"
@@ -154,6 +188,13 @@ jobs:
         run: |
           sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq fonts-nanum > /dev/null && fc-cache -f > /dev/null
           python3 mail_charts.py work
+
+      # 08:00 전에 메일이 준비되면 08:00:00 까지 기다렸다 보낸다. 지금 한 통 보내기(force_email)는 기다리지 않는다.
+      - name: Wait until 08:00 KST
+        if: steps.mailgate.outputs.send == 'true' && inputs.force_email != true
+        run: |
+          now=$(date +%s); t=$(TZ=Asia/Seoul date -d "$(TZ=Asia/Seoul date +%F) 08:00" +%s)
+          if (( now < t )); then echo "08:00 까지 $(( t - now ))초 기다립니다"; sleep $(( t - now )); else echo "08:00 이 지나 바로 보냅니다"; fi
 
       # Non-blocking: the published dashboard is the primary output, so a mail failure
       # (missing/expired Gmail secret, SMTP outage) must not stop the Pages deploy below.
