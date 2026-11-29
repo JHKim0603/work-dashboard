@@ -94,6 +94,12 @@ jobs:
           now=$(date +%s); d=$(TZ=Asia/Seoul date +%F)
           t0=$(TZ=Asia/Seoul date -d "$d 03:00" +%s); t1=$(TZ=Asia/Seoul date -d "$d 07:30" +%s)
           last=$(cat .last-digest 2>/dev/null | tr -d '[:space:]')
+          # 실행이 차례를 기다리는 동안 앞 실행이 메일을 보내고 표시를 커밋할 수 있다. 체크아웃은 대기에 들어갈 때의 커밋이라
+          # 그 표시를 못 봐서 11/29 업무·부동산 메일이 08:00 과 08:04 에 두 번 나갔다. 저장소의 최신 표시를 다시 받아 더 늦은 날짜를 쓴다.
+          if git fetch -q --depth=1 origin "${GITHUB_REF_NAME}" 2>/dev/null; then
+            remote=$(git show FETCH_HEAD:.last-digest 2>/dev/null | tr -d '[:space:]')
+            if [[ "$remote" > "$last" ]]; then last="$remote"; fi
+          fi
           if [[ "$last" != "$d" && $now -ge $t0 && $now -lt $t1 ]]; then
             echo "KST $(TZ=Asia/Seoul date +%H:%M) 시작: 07:30 까지 $(( (t1 - now) / 60 ))분 기다린 뒤 자료를 받습니다"
             sleep $(( t1 - now ))
@@ -168,6 +174,12 @@ jobs:
             exit 0
           fi
           last=$(cat .last-digest 2>/dev/null | tr -d '[:space:]')
+          # 실행이 차례를 기다리는 동안 앞 실행이 메일을 보내고 표시를 커밋할 수 있다. 체크아웃은 대기에 들어갈 때의 커밋이라
+          # 그 표시를 못 봐서 11/29 업무·부동산 메일이 08:00 과 08:04 에 두 번 나갔다. 저장소의 최신 표시를 다시 받아 더 늦은 날짜를 쓴다.
+          if git fetch -q --depth=1 origin "${GITHUB_REF_NAME}" 2>/dev/null; then
+            remote=$(git show FETCH_HEAD:.last-digest 2>/dev/null | tr -d '[:space:]')
+            if [[ "$remote" > "$last" ]]; then last="$remote"; fi
+          fi
           hm=$(TZ=Asia/Seoul date +%H%M)
           if [[ "$last" == "$today" ]]; then
             echo "send=false" >> "$GITHUB_OUTPUT"
