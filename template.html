@@ -1432,6 +1432,9 @@ if (!HOLIDAY) {
       const nextDay = new Date(last.end + "T00:00:00Z");
       nextDay.setUTCDate(nextDay.getUTCDate() + 1);
       if (nextDay.toISOString().slice(0, 10) === h.date) { last.end = h.date; return; }
+      // 주말 하루를 건너뛴 같은 이름의 공휴일도 이어 붙인다(2027 설날: 자료에 일요일 2/7 이 없어 2/6 과 2/8~2/9 로 나뉘었음, 2026-12-04).
+      const dayAfter = new Date(nextDay); dayAfter.setUTCDate(dayAfter.getUTCDate() + 1);
+      if (dayAfter.toISOString().slice(0, 10) === h.date && (nextDay.getUTCDay() === 0 || nextDay.getUTCDay() === 6)) { last.end = h.date; return; }
     }
     grouped.push({ name: h.name, start: h.date, end: h.date });
   });
@@ -3946,7 +3949,9 @@ document.querySelectorAll("[data-detail]").forEach(btn =>
 // One renderer for both the 수급 뉴스 cards and the price-card popups, so a flagged headline
 // looks the same wherever it turns up.
 function newsItemHtml(n, extraCls = "") {
-  const src = `<span class="src">${esc(n.source || "")}${n.date ? ", " + esc(n.date) : ""}</span>`;
+  // 날짜는 공통 규칙대로 12/2(수) 꼴(2026-12-04, 전에는 2026-12-02)
+  const nd = /^\d{4}-\d{2}-\d{2}$/.test(n.date || "") ? `${sfMd(n.date)}(${"일월화수목금토"[new Date(n.date + "T00:00:00Z").getUTCDay()]})` : (n.date || "");
+  const src = `<span class="src">${esc(n.source || "")}${nd ? ", " + esc(nd) : ""}</span>`;
   const link = `<a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a>`;
   const x = extraCls ? " " + extraCls : "";
   if (!n.flag) return `<div class="news-item${x}">· ${link}${src}</div>`;

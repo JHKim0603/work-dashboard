@@ -1613,7 +1613,8 @@ function Get-TrendStats {
 
     $yr = @($rows | Where-Object { $_.d -ge $last.d.AddDays(-365) })
     $span = ($last.d - $yr[0].d).TotalDays
-    $rangeName = if ($span -ge 300) { "1년" } else { "최근 $([int]$span)일" }
+    # 첫날을 넣어 센다(카드 그래프의 '기록 105일'과 같게, 전에는 같은 지표가 '최근 104일 중'으로 하루 어긋났음, 2026-12-04).
+    $rangeName = if ($span -ge 300) { "1년" } else { "최근 $([int]$span + 1)일" }
     $vals = @($yr | ForEach-Object { $_.v })
     $max = ($vals | Measure-Object -Maximum).Maximum
     $min = ($vals | Measure-Object -Minimum).Minimum
@@ -2727,6 +2728,12 @@ try {
             )
             source = "Yahoo Finance 일별 종가(원/위안은 원/달러 ÷ 위안/달러)"
         }
+        # '최근' 줄은 원/달러 카드와 같은 날이면 카드 값을 쓴다(일별 종가 1,321.88원과 카드 1,322.08원이 함께 보였음, 2026-12-04).
+        $ucard = @($yahooSeries | Where-Object { $_.id -eq "usdkrw" })[0]
+        if ($ucard -and @($ucard.points).Count -and $usdRefs.Count) {
+            $lp = @($ucard.points)[-1]
+            if ([string]$lp.label -eq [string]$usdRefs[0].date) { $usdRefs[0].rate = [math]::Round([double]$lp.value, 2) }
+        }
         Write-Host "  환율 계산칸: 달러 $($usdRefs.Count)개, 위안 $($cnyRefs.Count)개 기준일"
     }
 } catch { Write-Warning "환율 계산칸 자료를 받지 못했습니다: $($_.Exception.Message)" }
@@ -3046,6 +3053,8 @@ foreach ($rl in @($config.refLines)) {
     })
     $refPeriods = @($refPeriods | Sort-Object year)
     if ($refPeriods.Count -eq 0) { continue }
+    # 다음 해 계약가 문장은 같은 기준선을 쓰는 카드 가운데 config 의 ids 순서로 첫 카드(자료가 있는 것)에만 붙인다(KCl 두 카드에 같은 문장이 나왔음, 2026-12-04).
+    $nextOwner = @(@($rl.ids | ForEach-Object { [string]$_ }) | Where-Object { $oid = $_; @($priceCards | Where-Object { [string]$_.id -eq $oid -and @($_.points).Count }).Count })[0]
     foreach ($c in $priceCards) {
         if (@($rl.ids | ForEach-Object { [string]$_ }) -notcontains [string]$c.id) { continue }
         $pts = @($c.points)
@@ -3085,6 +3094,7 @@ foreach ($rl in @($config.refLines)) {
                 $nextText = "$($next.year)년 계약가는 `$${nv}입니다."
             }
         }
+        if ($nextText -and [string]$c.id -ne [string]$nextOwner) { $nextText = "" }
         $c | Add-Member -NotePropertyName refLine -NotePropertyValue ([PSCustomObject]@{
             label    = [string]$rl.label
             basis    = [string]$rl.basis
