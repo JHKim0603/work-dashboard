@@ -571,12 +571,13 @@ function Get-TyphoonWatch {
         # timeout before giving up.
         $uri = "https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?eventtypes=TC"
         $resp = $null
-        for ($attempt = 1; $attempt -le 3 -and -not $resp; $attempt++) {
+        # 2026-12-04: 45초씩 세 번(최대 2분 넘게)에서 30초씩 두 번으로 줄였다. 받지 못한 날은 아래 typhoon-last.json 의 마지막 정보를 쓴다.
+        for ($attempt = 1; $attempt -le 2 -and -not $resp; $attempt++) {
             try {
-                $resp = Invoke-RestMethod -Uri $uri -Headers $headers -TimeoutSec 45
+                $resp = Invoke-RestMethod -Uri $uri -Headers $headers -TimeoutSec 30
             } catch {
-                if ($attempt -eq 3) { throw }
-                Write-Warning "  GDACS 응답 실패 ($attempt/3), 재시도: $($_.Exception.Message)"
+                if ($attempt -eq 2) { throw }
+                Write-Warning "  GDACS 응답 실패 ($attempt/2), 재시도: $($_.Exception.Message)"
                 Start-Sleep -Seconds 3
             }
         }
@@ -2560,6 +2561,25 @@ Write-Host "  $($foreignHolidays.Count)건"
 
 Write-Host "Fetching Vietnam typhoon watch..."
 $typhoon = Get-TyphoonWatch -hubs $config.typhoonWatchHubs -transshipHubs $config.typhoonTransshipHubs -arrivalHubs $config.typhoonArrivalHubs
+# GDACS 는 가끔 응답하지 않는다(2026-12-02~04 실행 16번 중 1번). 받으면 typhoon-last.json 에 날짜와 함께 남기고(봇이 커밋, 하루 한 번 바뀜),
+# 받지 못한 실행은 3일 안의 그 정보를 받은 날과 함께 쓴다. 3일이 넘으면 예전처럼 '받지 못했습니다'로 적는다(2026-12-04).
+$typhoonLastPath = Join-Path $root "typhoon-last.json"
+if ($typhoon) {
+    $tlJson = ConvertTo-Json -InputObject ([ordered]@{ fetched = $nowKst.ToString("yyyy-MM-dd"); data = $typhoon }) -Depth 8 -Compress
+    $tlOld = if (Test-Path $typhoonLastPath) { [System.IO.File]::ReadAllText($typhoonLastPath) } else { "" }
+    if ($tlJson -ne $tlOld) { [System.IO.File]::WriteAllText($typhoonLastPath, $tlJson, (New-Object System.Text.UTF8Encoding $false)) }
+} elseif (Test-Path $typhoonLastPath) {
+    try {
+        $tl = Get-Content -Path $typhoonLastPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $tlDate = [datetime]::ParseExact([string]$tl.fetched, "yyyy-MM-dd", [Globalization.CultureInfo]::InvariantCulture)
+        if (($nowKst.Date - $tlDate).TotalDays -le 3 -and $tl.data) {
+            $typhoon = $tl.data
+            $typhoon | Add-Member -NotePropertyName stale -NotePropertyValue "$($tlDate.Month)/$($tlDate.Day)($("일월화수목금토"[[int]$tlDate.DayOfWeek]))" -Force
+            $typhoon.active = @($typhoon.active); $typhoon.past = @($typhoon.past)
+            Write-Host "  GDACS 가 응답하지 않아 $($typhoon.stale)에 받은 태풍 정보를 씁니다."
+        }
+    } catch { Write-Warning "typhoon-last.json 을 읽지 못했습니다: $($_.Exception.Message)" }
+}
 
 Write-Host "Fetching KCl price history..."
 $kcl = Get-KclPriceHistory
@@ -4197,6 +4217,8 @@ if ($typhoon) {
 </div>
 "@
     }
+    # GDACS 가 응답하지 않아 마지막으로 받은 정보를 쓴 날(2026-12-04)
+    if ($typhoon.stale) { $typhoonHtml = "<div style='font-size:12px;color:#a15c00;margin:0 0 4px;'>GDACS 가 이번 갱신에 응답하지 않아 $($typhoon.stale)에 받은 태풍 정보입니다.</div>" + $typhoonHtml }
 } else {
     # GDACS 가 끝내 응답하지 않은 날. 전에는 $typhoonHtml 이 빈 채로 남아 메일에서 이 블록이
     # 통째로 사라졌다 - 페이지는 "가져오지 못했습니다"라고 말하는데 메일은 침묵했고, 태풍이
