@@ -1108,6 +1108,9 @@
     .week-day .wd-label { font-size: 9px; }
     a { text-decoration: none; color: inherit; }
   }
+  /* 화면 밖 구역은 볼 때 배치한다(2026-12-04). 그림마다 폭을 읽느라 페이지 전체 배치를 30~40번 다시 계산해 휴대폰에서 몇 초씩 굳었다.
+     contain-intrinsic-size 의 auto 는 한 번 그린 뒤의 실제 높이를 기억해 바로가기와 스크롤이 덜 튄다. */
+  #priceGroups > *, #secCost, #secCompare, #secTop, #secNews { content-visibility: auto; contain-intrinsic-size: auto 900px; }
 </style>
 </head>
 <body>
@@ -1596,6 +1599,8 @@ if (!TYPHOON) {
 
   // 최근 3건만. 여섯 줄을 다 보이면 지금 알아야 할 내용보다 지난 기록이 더 길었다.
   const past = (TYPHOON.past || []).slice(0, 3);
+  // GDACS 가 응답하지 않아 마지막으로 받은 정보를 쓴 날(2026-12-04)
+  const staleNote = TYPHOON.stale ? `<div class="clim-dim" style="margin-bottom:6px">GDACS가 이번 갱신에 응답하지 않아 ${esc(TYPHOON.stale)}에 받은 태풍 정보입니다.</div>` : "";
   const pastBlock = past.length
     ? `<div class="past-label">최근 발생 이력</div>` +
       past.map(t => `
@@ -1617,6 +1622,7 @@ if (!TYPHOON) {
       </div>`).join("");
     typhoonSection.innerHTML = `
       <div class="typhoon-card alert">
+        ${staleNote}
         <div class="headline">⚠ ${anyDirect ? "베트남 태풍 직접 영향권" : "항로상 태풍 활동 중"}</div>
         <div class="headline-sub">부자재 입고가 늦어질 수 있습니다.</div>
         ${rows}
@@ -1626,6 +1632,7 @@ if (!TYPHOON) {
   } else {
     typhoonSection.innerHTML = `
       <div class="typhoon-card calm">
+        ${staleNote}
         <div class="headline">활성 태풍 없음</div>
         <div class="headline-sub">현재 입고 일정에 영향을 주는 태풍이 없습니다.</div>
         ${pastBlock}
