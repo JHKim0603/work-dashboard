@@ -23,13 +23,14 @@
       `Rolling`(물량의 이동 평균 개월 수). 같은 HS 코드의 단가 카드와 물량 카드는 한 번만 조회합니다.
       관세청 카드는 몇 장이든 빠진 카드 수를 셀 때 하나로 셉니다(배포 차단 기준 3개 초과).
   - `tools/safe-freight-verify/`: 내륙운송료 판정 검증 도구(고시 원문 대조).
-  - `news-filter.ps1`, `mail_charts.py`: stockdashboard 와 똑같은 파일입니다. 고치면 두 저장소를 같이 고칩니다.
+  - `news-filter.ps1`, `mail_charts.py`, `dashboard-common.ps1`: stockdashboard 와 똑같은 파일입니다. 고치면 두 저장소를 같이 고칩니다.
+  - `scripts/work-analysis.ps1`(계산·화면), `scripts/work-mail.ps1`(메일): 본 파일이 점(.)으로 불러 쓰는 부분입니다(2026-12-04). 경로는 `$root` 를 씁니다.
 
 ## 실행과 확인
 
 - 로컬 실행(Windows PowerShell 5.1, 브라우저를 열지 않음, 약 3~5분): `$env:CI = "1"; .\Update-WorkDashboard.ps1`
   로컬에는 오피넷 키가 없으면 경유·휘발유 계열이 빠지는 것이 정상입니다(`secrets.local.json.example` 참고).
-- 로컬 실행 뒤 되돌릴 파일(봇이 관리): `data-history.json`, `typhoon-tracks.json`, `mailed-labels.json`, `.last-digest`
+- 로컬 실행 뒤 되돌릴 파일(봇이 관리): `data-history.json`, `typhoon-tracks.json`, `typhoon-last.json`, `mailed-labels.json`, `.last-digest`
 - 시험 실행: `gh workflow run update-dashboard.yml -R JHKim0603/work-dashboard -f send_email=false`
 - 메일 본문은 90KB 를 넘으면 실행 화면에 경고가 뜹니다. 막대나 표를 늘릴 때 용량을 확인합니다.
 
