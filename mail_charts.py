@@ -362,6 +362,7 @@ def stock_idxgauge(page):
     md = lambda s: f"{day(s).month}/{day(s).day}({WD[day(s).weekday()]})"
     hit = lambda v: f"{round(v * 100):.0f}%"
     g, alts = [], []
+    any_near = False
 
     def icon(x, y, k, r=8):   # ✓ 켜짐, ! 주의, – 없음(색만으로 구분하지 않게 모양도 다름)
         col = {"ok": ACC, "warn": WARN, "off": "#a8a69e"}[k]
@@ -434,10 +435,16 @@ def stock_idxgauge(page):
                 g.append(f'<rect x="{L0}" y="{yy}" width="{BX(v) - L0:.1f}" height="13" rx="3" fill="{c}"/>')
                 g.append(text(W - 4, yy + 12, hit(v), 15 if k == 0 else 13, INK if k == 0 else INK2, 800 if k == 0 else 600, "end"))
             g.append(f'<line x1="{BX(base["hit"]):.1f}" x2="{BX(base["hit"]):.1f}" y1="{yb + 6}" y2="{yb + 27}" stroke="{INK}" stroke-width="2" stroke-dasharray="3 2"/>')
-        # ③ 체크리스트
+        # ③ 체크리스트. 가까워진 가격(2026-12-06, 고도화 추천 5번)은 주황 굵게(맨 아래 설명 줄에 뜻을 적음): 다음 단계 가격까지 2% 안, 또는
+        # 월말까지 7일 안이고 10개월선이 바뀌는 가격과 2% 안. 화면 nearOf, 메일 글(stock-mail.ps1)과 같은 기준.
+        npx = high * (1 - steps[lv] / 100) if lv < 3 else None
+        near_st = npx is not None and 0 <= 1 - npx / px <= 0.02
+        d0 = day(it["date"])
+        left = ((dt.date(d0.year + d0.month // 12, d0.month % 12 + 1, 1) - dt.timedelta(days=1)).day - d0.day) if d0 else 99
+        near_fl = bool(tr.get("flipPx")) and left <= 7 and abs(close / float(tr["flipPx"]) - 1) <= 0.02
         rows = []
         nxt = "마지막 단계" if lv >= 3 else f"다음 {lv + 1}단계 {usd(high * (1 - steps[lv] / 100))}(−{max(0.0, (1 - high * (1 - steps[lv] / 100) / px) * 100):.1f}%)"
-        rows.append(("ok" if lv else "off", "분할 단계", f"{lv}단계 · 고점 대비 −{dd:.1f}%" if lv else f"단계 전 · 고점 대비 −{dd:.1f}%", nxt))
+        rows.append(("ok" if lv else "off", "분할 단계", f"{lv}단계 · 고점 대비 −{dd:.1f}%" if lv else f"단계 전 · 고점 대비 −{dd:.1f}%", nxt, near_st))
         fp = tr.get("flipPx")
         mo = f"{int(str(tr.get('flipMonth', '0000-00'))[5:7])}월 말" if tr.get("flipMonth") else "이번 달 말"
         if fp:
@@ -448,19 +455,20 @@ def stock_idxgauge(page):
                 tn = f"{mo} {usd(fp)} 넘으면 위로(+{(fp / close - 1) * 100:.1f}%)" if close < fp else f"{mo} 지금 가격이면 위로({usd(fp)} 넘음)"
         else:
             tn = ""
-        rows.append(("ok" if hold else "warn", "10개월선", f"{'위' if hold else '아래'} · {day(tr['monthEnd']).month}월 말 {pct(float(tr['gap']) * 100)}", tn))
+        rows.append(("ok" if hold else "warn", "10개월선", f"{'위' if hold else '아래'} · {day(tr['monthEnd']).month}월 말 {pct(float(tr['gap']) * 100)}", tn, near_fl))
         if isinstance(vix, (int, float)):
             vl = float(vr.get("vix") or 40)
             rows.append(("ok" if vix >= vl else "off", "VIX", f"{vix:.1f} · {vl:g} {'이상' if vix >= vl else '미만'}",
-                         f"{int(vr.get('level') or 3)}단계 조건 켜짐" if vix >= vl else f"{vl:g} 이상이면 {int(vr.get('level') or 3)}단계(+{vl - vix:.1f})"))
+                         f"{int(vr.get('level') or 3)}단계 조건 켜짐" if vix >= vl else f"{vl:g} 이상이면 {int(vr.get('level') or 3)}단계(+{vl - vix:.1f})", False))
         yc = y0 + 166
-        for k, (st, name, val, nx) in enumerate(rows):
+        for k, (st, name, val, nx, near) in enumerate(rows):
             yy = yc + k * 24
             g.append(f'<line x1="0" x2="{W}" y1="{yy - 16}" y2="{yy - 16}" stroke="{GRID}" stroke-dasharray="3 3"/>')
             g.append(icon(8, yy - 4, st, 8))
             g.append(text(22, yy, name, 13, INK, 700))
             g.append(text(92, yy, val, 13, INK))
-            g.append(text(W - 4, yy, nx, 12.5, INK2, anchor="end"))
+            g.append(text(W - 4, yy, nx, 12.5, WARN if near else INK2, 700 if near else 400, "end"))
+            any_near = any_near or near
         # ④ 분할 단계 가격 사다리
         end = steps[2] + (steps[2] - steps[1])
         X = lambda v, end=end: max(0.0, min(v, end)) / end * W
@@ -491,7 +499,8 @@ def stock_idxgauge(page):
     g.append(icon(7, yf - 4, "ok", 7) + text(18, yf, "켜짐", 12, MUTED) + icon(58, yf - 4, "warn", 7) + text(69, yf, "주의", 12, MUTED)
              + icon(109, yf - 4, "off", 7) + text(120, yf, "없음", 12, MUTED)
              + text(158, yf, "판정: 내 규칙 신호 + 과거 같은 자리 성적(아무 날과 3%p 넘게 차이)", 12, MUTED))
-    g.append(text(0, H - 6, "내 분할 매수 규칙과 과거 기록을 그대로 적용한 표시이며 매매를 권하는 것이 아닙니다.", 12, MUTED))
+    g.append(text(0, H - 6, "주황 굵은 글씨는 2% 안으로 가까워진 가격입니다. 매매를 권하는 것이 아닙니다." if any_near
+                  else "내 분할 매수 규칙과 과거 기록을 그대로 적용한 표시이며 매매를 권하는 것이 아닙니다.", 12, MUTED))
     return {"file": "stock-idxgauge.png", "w": W, "h": H, "svg": "".join(g), "marker": "<!--MAIL_CHART_IDX-->", "width": W,
             "title": "QQQ·SPY 신호 계기판", "sub": f"{md(items[0]['date'])} 종가 · 판정, 과거 같은 자리, 체크리스트",
             "alt": "; ".join(alts) + (f"; VIX {vix:.1f}" if isinstance(vix, (int, float)) else "")}
