@@ -340,7 +340,7 @@ def stock_returns(page):
 def stock_idxgauge(page):
     # 화면 'QQQ·SPY 매수 지표' 카드와 같은 값, 같은 말이다. 사용자: "가시성 개선할 수 있는 것도 최대한 해줘 내가 원하는건 이미지를
     # 보고 내가 매수할지 안할지 가이드를 얻는것임"(2026-12-06). 그림 한 장으로 판단이 서도록 종목마다 위에서부터
-    # ① 판정 띠(내 규칙이 켜졌는지 + 과거 같은 자리 성적이 아무 날보다 3%p 넘게 높은지·낮은지) ② 과거 같은 자리 vs 아무 날 막대
+    # ① 판정 띠(내 규칙이 켜졌는지 + 과거 같은 조건의 성적이 평소보다 3%p 넘게 높은지·낮은지) ② 과거 같은 조건 vs 평소 막대
     # ③ 체크리스트(분할 단계·10개월선·VIX 의 지금 상태와 다음에 볼 가격) ④ 분할 단계 가격 사다리를 위아래로 쌓는다.
     # 단계는 대시보드 stocks 의 dip(종목 카드와 같은 값), 10개월선·VIX·과거 성적은 IDXSIG.
     D = (grab(page, "IDXSIG") or {}).get("d") or {}
@@ -410,25 +410,25 @@ def stock_idxgauge(page):
         col, wash, ik = TONE[vs]
         # 머리
         g.append(f'<text x="0" y="{y0 + 16}" fill="{INK}"><tspan font-size="16" font-weight="800">{esc(it.get("name", it["sym"]))}</tspan>'
-                 f'<tspan dx="7" font-size="12" fill="{MUTED}">{esc(it.get("index", ""))} 따라감</tspan></text>')
+                 f'<tspan dx="7" font-size="12" fill="{MUTED}">{esc(it.get("index", ""))} 추종</tspan></text>')
         g.append(text(W - 4, y0 + 16, f'{md(it["date"])} 종가 {usd(close)}', 12, MUTED, anchor="end"))
         # ① 판정 띠
         g.append(f'<rect x="0" y="{y0 + 26}" width="{W}" height="48" rx="6" fill="{wash}"/>')
         g.append(f'<rect x="0" y="{y0 + 26}" width="4" height="48" fill="{col}"/>')
         g.append(icon(22, y0 + 50, ik, 10))
         g.append(text(42, y0 + 46, VT[vs], 16, col if vs != "off" else INK, 800))
-        rule = (f"{ZN[lv]} 구간({lv}단계" + (f", VIX {vr.get('vix', 40):g} 이상" if dip.get("byVix") else "") + ")") if lv else "단계 전(관망) · 적립은 그대로"
+        rule = (f"{ZN[lv]} 구간({lv}단계" + (f", VIX {vr.get('vix', 40):g} 이상" if dip.get("byVix") else "") + ")") if lv else "1단계 전(관망) · 적립은 그대로"
         g.append(text(42, y0 + 65, f"내 규칙: {rule} · 10개월선 {'위' if hold else '아래'}", 12.5, INK2))
         # ② 과거 같은 자리 vs 아무 날
         yb = y0 + 96
         if cell and base:
-            tag = f"{'3단계' if lv >= 3 else '1·2단계'} + 10개월선 {'위' if hold else '아래'}"
-            head = f"과거 같은 자리({tag}) 1년 뒤 오른 비율" if lv else f"1단계가 켜지면({tag}) 1년 뒤 오른 비율"
+            tag = f"{'3단계' if lv >= 3 else '1·2단계'}, 10개월선 {'위' if hold else '아래'}"
+            head = f"과거 같은 조건({tag}) 1년 뒤 오른 비율" if lv else f"1단계가 켜지면({tag}) 1년 뒤 오른 비율"
             g.append(text(0, yb, head, 12.5, INK2))
             g.append(text(W - 4, yb, f"{nm} {cb.get('from', '')}년~, {cell['n']}번", 12, MUTED, anchor="end"))
             L0, L1 = 58, W - 64
             BX = lambda v: L0 + v * (L1 - L0)
-            for k, (lab, v, c) in enumerate([("이 자리" if lv else "그 자리", cell["hit"], col), ("아무 날", base["hit"], "#b9b7b0")]):
+            for k, (lab, v, c) in enumerate([("지금 조건" if lv else "켜질 때", cell["hit"], col), ("평소", base["hit"], "#b9b7b0")]):
                 yy = yb + 10 + k * 22
                 g.append(text(0, yy + 11, lab, 12.5, INK2))
                 g.append(f'<rect x="{L0}" y="{yy}" width="{L1 - L0}" height="13" rx="3" fill="#f3f2ee"/>')
@@ -444,7 +444,7 @@ def stock_idxgauge(page):
         near_fl = bool(tr.get("flipPx")) and left <= 7 and abs(close / float(tr["flipPx"]) - 1) <= 0.02
         rows = []
         nxt = "마지막 단계" if lv >= 3 else f"다음 {lv + 1}단계 {usd(high * (1 - steps[lv] / 100))}(−{max(0.0, (1 - high * (1 - steps[lv] / 100) / px) * 100):.1f}%)"
-        rows.append(("ok" if lv else "off", "분할 단계", f"{lv}단계 · 고점 대비 −{dd:.1f}%" if lv else f"단계 전 · 고점 대비 −{dd:.1f}%", nxt, near_st))
+        rows.append(("ok" if lv else "off", "분할 단계", f"{lv}단계 · 고점 대비 −{dd:.1f}%" if lv else f"1단계 전 · 고점 대비 −{dd:.1f}%", nxt, near_st))
         fp = tr.get("flipPx")
         mo = f"{int(str(tr.get('flipMonth', '0000-00'))[5:7])}월 말" if tr.get("flipMonth") else "이번 달 말"
         if fp:
@@ -459,7 +459,7 @@ def stock_idxgauge(page):
         if isinstance(vix, (int, float)):
             vl = float(vr.get("vix") or 40)
             rows.append(("ok" if vix >= vl else "off", "VIX", f"{vix:.1f} · {vl:g} {'이상' if vix >= vl else '미만'}",
-                         f"{int(vr.get('level') or 3)}단계 조건 켜짐" if vix >= vl else f"{vl:g} 이상이면 {int(vr.get('level') or 3)}단계(+{vl - vix:.1f})", False))
+                         f"{int(vr.get('level') or 3)}단계 조건 켜짐" if vix >= vl else f"{vl:g} 이상이면 {int(vr.get('level') or 3)}단계({vl - vix:.1f} 더 오르면)", False))
         yc = y0 + 166
         for k, (st, name, val, nx, near) in enumerate(rows):
             yy = yc + k * 24
@@ -493,16 +493,16 @@ def stock_idxgauge(page):
         if n + 1 < len(items):
             g.append(f'<line x1="0" x2="{W}" y1="{y0 + BH + GAP / 2:.1f}" y2="{y0 + BH + GAP / 2:.1f}" stroke="{INK2}" stroke-width="1"/>')
         alts.append(f'{it.get("name", it["sym"])}: {VT[vs]}, 내 규칙 {rule}, 10개월선 {"위" if hold else "아래"}'
-                    + (f", 과거 같은 자리 1년 뒤 오른 비율 {hit(cell['hit'])}(아무 날 {hit(base['hit'])})" if cell and base else ""))
+                    + (f", 과거 같은 조건 1년 뒤 오른 비율 {hit(cell['hit'])}(평소 {hit(base['hit'])})" if cell and base else ""))
     # 읽는 법과 매매 권유 아님(그림만 따로 보더라도 알 수 있게)
     yf = H - 26
     g.append(icon(7, yf - 4, "ok", 7) + text(18, yf, "켜짐", 12, MUTED) + icon(58, yf - 4, "warn", 7) + text(69, yf, "주의", 12, MUTED)
              + icon(109, yf - 4, "off", 7) + text(120, yf, "없음", 12, MUTED)
-             + text(158, yf, "판정: 내 규칙 신호 + 과거 같은 자리 성적(아무 날과 3%p 넘게 차이)", 12, MUTED))
+             + text(158, yf, "판정: 내 규칙 신호와 과거 같은 조건의 성적(평소와 3%p 넘게 차이)", 12, MUTED))
     g.append(text(0, H - 6, "주황 굵은 글씨는 2% 안으로 가까워진 가격입니다. 매매를 권하는 것이 아닙니다." if any_near
                   else "내 분할 매수 규칙과 과거 기록을 그대로 적용한 표시이며 매매를 권하는 것이 아닙니다.", 12, MUTED))
     return {"file": "stock-idxgauge.png", "w": W, "h": H, "svg": "".join(g), "marker": "<!--MAIL_CHART_IDX-->", "width": W,
-            "title": "QQQ·SPY 신호 계기판", "sub": f"{md(items[0]['date'])} 종가 · 판정, 과거 같은 자리, 체크리스트",
+            "title": "QQQ·SPY 신호 계기판", "sub": f"{md(items[0]['date'])} 종가 · 판정, 과거 같은 조건, 체크리스트",
             "alt": "; ".join(alts) + (f"; VIX {vix:.1f}" if isinstance(vix, (int, float)) else "")}
 
 

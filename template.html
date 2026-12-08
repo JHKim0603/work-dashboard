@@ -1455,7 +1455,7 @@ if (!HOLIDAY) {
   // 해외 연휴는 사흘 이상이거나 한 달 안의 것만(단일 기념일이 뗏·춘절을 밀어내지 않도록).
   (FOREIGN_HOLIDAYS || []).filter(f => f.days >= 3 || f.dDay <= 30).forEach(f => items.push({
     date: f.startDate, end: f.endDate, kind: f.country, title: `${f.name}${f.days > 1 ? ` ${f.days}일` : ""}`,
-    note: `${f.impact || ""}${f.nameEn ? ` (${f.nameEn})` : ""}`, ongoing: f.dDay <= 0 }));
+    note: f.impact || "", ongoing: f.dDay <= 0 }));
   const inWindow = items.filter(x => dOf(x.end) >= 0 && dOf(x.date) <= HORIZON)
     .sort((a, b) => a.date.localeCompare(b.date)).slice(0, 14);
   const rowHtml = x => {
@@ -1874,32 +1874,37 @@ function attachChartHover(wrap) {
 }
 
 // ---- 경향성 표시 ----------------------------------------------------------------------
+// 날짜 꼴을 다른 대시보드와 맞춘다(2026-12-08 표현 점검): '2026-12-04' → '12/4(금)', '2026-10' → '2026년 10월', '2025' → '2025년'.
+function dayLabel(s) {
+  s = String(s || "");
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) { const d = new Date(+m[1], m[2] - 1, +m[3]); return (+m[1] !== new Date().getFullYear() ? m[1] + "년 " : "") + (+m[2]) + "/" + (+m[3]) + "(" + "일월화수목금토"[d.getDay()] + ")"; }
+  if ((m = s.match(/^(\d{4})-(\d{2})$/))) return m[1] + "년 " + (+m[2]) + "월";
+  return /^\d{4}$/.test(s) ? s + "년" : s;
+}
+// 받침에 맞춘 '이었습니다/였습니다'('하락였습니다'로 나왔다, 2026-12-08).
+function idaPast(w) { const c = String(w).trim().slice(-1).charCodeAt(0) - 0xAC00; return c >= 0 && c <= 11171 && c % 28 ? "이었습니다" : "였습니다"; }
+// 10% 이상은 정수, 10% 미만은 소수 첫째 자리(공통 규칙 4). 전에는 '+37.0%', '+152.9%'처럼 늘 소수 첫째 자리였다.
 function pctText(v) {
   if (v === null || v === undefined) return "–";
-  return `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}%`;
+  return pctSigned(v);
 }
 // 보고서 글의 증감. 화면과 같은 빼기 기호(−)와 자릿수 규칙을 쓰고, 0.0%는 보합으로 적는다.
 // 예전에는 붙여 넣기용이라며 하이픈(-3.9%)을 썼다(2026-11-28).
 function reportPct(v) { return Math.abs(v) < 0.05 ? "보합" : pctSigned(v); }
 function pctCls(v) { return (v === null || v === undefined || Math.abs(v) < 0.05) ? "" : (v > 0 ? "up" : "down"); }
 function trendChip(t, tone) { return t ? `<span class="trend-chip ${esc(tone || "flat")}">${esc(t)}</span>` : ""; }
-// 1년 범위에서 위쪽이면 '상위 n%', 아래쪽이면 '하위 n%'. 하단인데 '상위 94%'로 적으면 거꾸로 읽힌다.
-function posText(t) {
-  const p = t.percentile || 0;
-  return p >= 50 ? `상위 ${Math.max(1, 100 - p)}%` : `하위 ${Math.max(1, p)}%`;
-}
 // 카드 머리의 위치 줄. '2022년 10월 이후 최고'처럼 언제 이후인지가 있으면 그것을, 이어서 '3주째 상승' 같은 연속 기록.
-// 백분위('하위 27%')는 통계 용어라 위·아래 10% 안에 들 때만 붙인다. 가운데쯤이면 '중간보다 낮음' 같은 말로 충분하다(2026-11-27).
-const extPos = t => t.band !== "최고" && t.band !== "최저" && ((t.percentile || 0) >= 90 || (t.percentile || 0) <= 10);
+// 백분위('하위 3%')는 통계 용어라 붙이지 않는다(2026-12-08, 공통 규칙 3).
 // 상세 설명은 문장으로: '지금 값은 1년 중 중간보다 낮음(하위 27%)입니다' → '지금 값은 1년 중 중간보다 낮습니다.'
-const POS_END = { "가장 높음": "가장 높습니다", "가장 낮음": "가장 낮습니다", "높은 편": "높은 편입니다", "중간보다 높음": "중간보다 높습니다", "중간": "중간쯤입니다", "중간보다 낮음": "중간보다 낮습니다", "낮은 편": "낮은 편입니다" };
+const POS_END = { "가장 높음": "가장 높습니다", "가장 낮음": "가장 낮습니다", "높은 편": "높은 편입니다", "중간보다 높음": "중간보다 높습니다", "중간": "중간쯤입니다", "중간쯤": "중간쯤입니다", "중간보다 낮음": "중간보다 낮습니다", "낮은 편": "낮은 편입니다" };
 function posSentence(t) {
-  const m = String(t.position || "").match(/^(.+) 중 (.+)$/), ext = extPos(t) ? `(${posText(t)})` : "";
-  return m && POS_END[m[2]] ? `지금 값은 ${esc(m[1])} 중 <b>${POS_END[m[2]]}</b>${ext}.` : `지금 값은 <b>${esc(t.position)}</b>${ext}입니다.`;
+  const m = String(t.position || "").match(/^(.+ (?:중|이후)) (.+)$/);
+  return m && POS_END[m[2]] ? `지금 값은 ${esc(m[1])} <b>${POS_END[m[2]]}</b>.` : `지금 값은 <b>${esc(t.position)}</b>입니다.`;
 }
 function trendLine(t) {
   if (!t) return "";
-  let where = t.since ? esc(t.since.short) : extPos(t) ? `${esc(t.position)} (${posText(t)})` : esc(t.position);
+  let where = t.since ? esc(t.since.short) : esc(t.position);
   if (t.streak && t.streak.short) where += `, ${esc(t.streak.short)}`;
   return `<div class="trend-line">${trendChip(t.trend, t.tone)}<span>${where}</span></div>`;
 }
@@ -2062,7 +2067,7 @@ function statWindowsFor(points) {
 function statBox(label, ch, unit) {
   if (!ch) return `<div class="m-stat"><div class="sl">${esc(label)}</div><div class="sn">–</div></div>`;
   const up = ch.diff >= 0;
-  const pct = ch.pct === null ? "" : `${up ? "+" : ""}${ch.pct.toFixed(1)}%`;
+  const pct = ch.pct === null ? "" : pctSigned(ch.pct);
   return `<div class="m-stat">
     <div class="sl">${esc(label)}</div>
     <div class="sn ${up ? "up" : "down"}">${pct || (up ? "+" : "") + ch.diff.toFixed(1)}</div>
@@ -2085,7 +2090,7 @@ function trendSentence(c) {
   if (m3 && m3.pct !== null) {
     const a = Math.abs(m3.pct);
     const word = m3.pct >= 0 ? "상승" : "하락";
-    const pc = `${m3.pct >= 0 ? "+" : ""}${m3.pct.toFixed(1)}%`;
+    const pc = pctSigned(m3.pct);
     dir = a < 2 ? `최근 변화가 ${pc}라 <b>큰 변화가 없습니다</b>.`
         : a < 10 ? `최근 ${pc} 변해 완만한 <b>${word}세</b>입니다.`
         : `최근 ${pc} 변해 뚜렷한 <b>${word}세</b>입니다.`;
@@ -2199,7 +2204,7 @@ function kcciLaneSection(lanes) {
     if (l.group !== grp) { grp = l.group; rows += `<tr><td colspan="6" class="lane-grp">${esc(grp)}</td></tr>`; }
     rows += `<tr><td>${esc(l.name)}</td><td>$${fmtNum(l.current)}</td>${cell(l.weekPct)}${cell(l.q13Pct)}${cell(l.yoyPct)}<td>${spark(l.points)}</td></tr>`;
   });
-  return `<div class="m-section-title">항로별 운임 (부산 출발, 40피트 1개 $, ${esc(lanes[0].label)} 기준)</div>
+  return `<div class="m-section-title">항로별 운임 (부산 출발, 40피트 1개 $, ${esc(dayLabel(lanes[0].label))} 기준)</div>
     <table class="sf-table lane-table">
       <tr><th>항로</th><th>현재</th><th>전주 대비</th><th>3개월</th><th>1년</th><th>최근 1년</th></tr>
       ${rows}
@@ -2274,7 +2279,7 @@ function openDetail(id) {
       <div class="price-now">
         <span class="pv">${esc(c.currency || "")}${fmtNum(last.value)}</span>
         <span class="pu">${esc(c.unit || "")}</span>
-        <span class="pd">${esc(last.label)} 기준 (자료 ${pts.length}건)${NEXT_RELEASE[id] ? `, <span class="next-rel">${esc(NEXT_RELEASE[id])}</span>` : ""}</span>
+        <span class="pd">${esc(dayLabel(last.label))} 기준 (자료 ${pts.length}건)${NEXT_RELEASE[id] ? `, <span class="next-rel">${esc(NEXT_RELEASE[id])}</span>` : ""}</span>
       </div>
       ${rangeHtml}
       ${c.krwPerUnit ? `<div class="price-krw">원화 환산 약 ${fmtNum(c.krwPerUnit)}원/톤 <span>(1위안 ${fmtNum(c.krwRate, 1)}원 기준)</span></div>` : ""}
@@ -2293,7 +2298,7 @@ function openDetail(id) {
       <div class="price-now">
         <span class="pv">${c.current.toLocaleString()}</span>
         <span class="chg ${up ? "up" : "down"}">${up ? "▲" : "▼"} ${Math.abs(c.change)} (${pctSigned(up ? Math.abs(c.changePct) : -Math.abs(c.changePct))})</span>
-        <span class="pd">${esc(c.currentDate)} 기준</span>
+        <span class="pd">${esc(dayLabel(c.currentDate))} 기준</span>
       </div>
       <div class="m-section-title">추이 요약</div>
       <div class="m-read">전주(${esc(c.lastDate)}) <b>${c.previous.toLocaleString()}</b>에서
@@ -2348,7 +2353,7 @@ function openDetail(id) {
         인건비와 물가를 반영하는 연간 운임 재산정은 포함하지 않았습니다.</div>`;
   } else if (c.lanes && c.lanes.length) {
     body += `${subLine(c)}
-      <div class="m-section-title">항로별 현황 (${esc(c.lanes[0].currentDate)} 기준, 전주 대비)</div>` +
+      <div class="m-section-title">항로별 현황 (${esc(dayLabel(c.lanes[0].currentDate))} 기준, 전주 대비)</div>` +
       c.lanes.map(l => {
         const cls = Math.abs(l.changePct) < 0.05 ? "flat" : (l.change >= 0 ? "up" : "down");
         const mark = cls === "flat" ? "―" : (l.change >= 0 ? "▲" : "▼");
@@ -2467,7 +2472,7 @@ function priceCardHtml(c, idx) {
   // whether it had ever been there.
   if (c.failed) {
     const last = (c.lastValue !== null && c.lastValue !== undefined)
-      ? `<div class="fail-last">마지막 수집값 <b>${esc(String(c.lastValue))}</b>${c.lastLabel ? ` <span class="fail-when">(${esc(c.lastLabel)} 기준)</span>` : ""}</div>`
+      ? `<div class="fail-last">마지막 수집값 <b>${esc(String(c.lastValue))}</b>${c.lastLabel ? ` <span class="fail-when">(${esc(dayLabel(c.lastLabel))} 기준)</span>` : ""}</div>`
       : `<div class="fail-last">이전 수집값 없음</div>`;
     return `
       <div class="card card-failed">
@@ -2502,7 +2507,7 @@ function priceCardHtml(c, idx) {
         <span class="pu">${esc(c.unit || "")}</span>
         ${changeHtml}
       </div>
-      <div class="price-meta">${esc(latest.label)} 기준${basis ? ` (${esc(basis)})` : ""}${staleTag(latest.label)}${NEXT_RELEASE[c.id] ? `<span class="next-rel">${esc(NEXT_RELEASE[c.id])}</span>` : ""}</div>
+      <div class="price-meta">${esc(dayLabel(latest.label))} 기준${basis ? ` (${esc(basis)})` : ""}${staleTag(latest.label)}${NEXT_RELEASE[c.id] ? `<span class="next-rel">${esc(NEXT_RELEASE[c.id])}</span>` : ""}</div>
       ${c.krwPerUnit ? `<div class="price-krw">원화 환산 약 ${fmtNum(c.krwPerUnit)}원/톤 <span>(1위안 ${fmtNum(c.krwRate, 1)}원)</span></div>` : ""}
       ${trendLine(c.trend)}
       ${fcLine(c.forecast, c.currency)}
@@ -2547,7 +2552,7 @@ if (SCFI) {
           ? `<span class="chg flat">보합</span>`
           : `<span class="chg ${up ? "up" : "down"}">${up ? "▲" : "▼"} ${fmtNum(Math.abs(SCFI.change))} (${pctSigned(up ? Math.abs(SCFI.changePct) : -Math.abs(SCFI.changePct))})</span>`}
       </div>
-      <div class="price-meta">${esc(SCFI.currentDate)} 기준 (전주 대비)${NEXT_RELEASE.scfi ? `<span class="next-rel">${esc(NEXT_RELEASE.scfi)}</span>` : ""}</div>
+      <div class="price-meta">${esc(dayLabel(SCFI.currentDate))} 기준 (전주 대비)${NEXT_RELEASE.scfi ? `<span class="next-rel">${esc(NEXT_RELEASE.scfi)}</span>` : ""}</div>
       ${trendLine(SCFI.trend)}
       ${fcLine(SCFI.forecast, "")}
       ${hasChart
@@ -2594,7 +2599,7 @@ if (SSE_LANES && SSE_LANES.length) {
         <h3>CCFI 항로별 운임지수</h3>
         ${LANE_ABOUT ? `<button class="detail-btn" data-detail="ccfi-lanes">상세</button>` : ""}
       </div>
-      <div class="flag">${esc(anyLane.currentDate)} 기준 (전주 대비)${NEXT_RELEASE["ccfi-lanes"] ? `, <span class="next-rel">${esc(NEXT_RELEASE["ccfi-lanes"])}</span>` : ""}</div>
+      <div class="flag">${esc(dayLabel(anyLane.currentDate))} 기준 (전주 대비)${NEXT_RELEASE["ccfi-lanes"] ? `, <span class="next-rel">${esc(NEXT_RELEASE["ccfi-lanes"])}</span>` : ""}</div>
       ${laneRows}
       <div class="card-src">출처: Shanghai Shipping Exchange (주간 발표${laneWeeks >= 3 && LANE_ABOUT ? ", 항로별 차트는 [상세]" : `, ${laneWeeks}주째 수집 중`})</div>
     </div>`);
@@ -2617,7 +2622,7 @@ if (SSE_LANES && SSE_LANES.length) {
         <h3>KCCI 항로별 운임 (부산 출발)</h3>
         <button class="detail-btn" data-detail="kcci">상세</button>
       </div>
-      <div class="flag">${esc(lanes[0].label)} 기준, 40피트 1개 (전주 대비)${NEXT_RELEASE.kcci ? `, <span class="next-rel">${esc(NEXT_RELEASE.kcci)}</span>` : ""}</div>
+      <div class="flag">${esc(dayLabel(lanes[0].label))} 기준, 40피트 1개 (전주 대비)${NEXT_RELEASE.kcci ? `, <span class="next-rel">${esc(NEXT_RELEASE.kcci)}</span>` : ""}</div>
       ${rows}
       <div class="card-src">출처: 한국해양진흥공사(KOBC) (주간 발표, 13개 항로 전체와 3개월·1년 변화는 [상세])</div>
     </div>`);
@@ -2640,7 +2645,7 @@ if (Array.isArray(CHOKEPOINTS) && CHOKEPOINTS.length) {
   pushCard(typeof CARD_SORTS.chokepoints === "number" ? CARD_SORTS.chokepoints : 160, `
     <div class="card">
       <div class="card-head"><h3>주요 해협 컨테이너선 통항</h3></div>
-      <div class="flag">${esc(lastD)} 기준, 최근 7일 하루 평균 (1년 전 같은 때 대비)</div>
+      <div class="flag">${esc(dayLabel(lastD))} 기준, 최근 7일 하루 평균 (1년 전 같은 때 대비)</div>
       ${rows}
       <div class="cp-note">수에즈와 바브엘만데브(홍해 입구)가 줄고 희망봉이 늘면 아시아와 유럽을 오가는 배가 아프리카를 돌아간다는 뜻입니다. 운항이 1~2주 길어져 유럽·중동 항로 운임이 오를 수 있습니다. 위치 신호를 끈 배는 세지 않아, 분쟁 해역에서는 실제보다 적게 잡힐 수 있습니다.</div>
       <div class="card-src">출처: IMF PortWatch (선박 위치 신호로 센 값, 며칠 늦게 반영)</div>
@@ -2974,7 +2979,7 @@ if (SAFE_FREIGHT) {
         </div>
         <div>${impact ? sfImpactTable(impact.rows, impact.title, sf.rateFrom) : sfRateTable(sf.routes || [], sf.rateFrom)}</div>
       </div>
-      <div class="card-src">운임 변동은 ${esc(sf.fuelRef ? sf.fuelRef.label : "11/1 고시")}에서 노선별로 실제 바뀐 금액을 유가 변동 비율대로 계산한 값입니다. 기준 유가는 고시에 적힌 공식 평균입니다. 경유 ${esc(sf.latest.label)} 기준입니다.</div>
+      <div class="card-src">운임 변동은 ${esc(sf.fuelRef ? sf.fuelRef.label : "11/1 고시")}에서 노선별로 실제 바뀐 금액을 유가 변동 비율대로 계산한 값입니다. 기준 유가는 고시에 적힌 공식 평균입니다. 경유 ${esc(dayLabel(sf.latest.label))} 기준입니다.</div>
     </div>`);
 }
 
@@ -3121,7 +3126,7 @@ function wireFxCalc() {
     if (!cur || !(cur.refs || []).length) { body.innerHTML = ""; return; }
     const now = cur.refs[0];
     // 해가 다른 날(1년 전)은 연도를 붙인다.
-    const dayOf = d => d.slice(0, 4) === now.date.slice(0, 4) ? sfMd(d) : `${d.slice(2, 4)}.${Number(d.slice(5, 7))}.${Number(d.slice(8, 10))}`;
+    const dayOf = d => d.slice(0, 4) === now.date.slice(0, 4) ? sfMd(d) : `${d.slice(0, 4)}년 ${sfMd(d)}`;
     const rate = v => Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     body.innerHTML = cur.refs.map((r, i) => {
       const diff = a * (now.rate - r.rate);
@@ -3348,7 +3353,7 @@ function opsReportText() {
 function reportValue(x, unitFn, notes) {
   const raw = `${x.currency || ""}${fmtNum(x.value)}`;
   const n = notes && notes.length ? notes.join(", ") : "";
-  if (x.krw) return `톤당 약 ${Math.round(x.krw / 10000).toLocaleString("ko-KR")}만원(${raw}${n ? ", " + n : ""})`;
+  if (x.krw) return `톤당 약 ${Math.round(x.krw / 10000).toLocaleString("ko-KR")}만 원(${raw}${n ? ", " + n : ""})`;
   const v = x.unit === "원/USD" ? `${Math.round(x.value).toLocaleString("ko-KR")}원` : raw + (unitFn ? unitFn(x) : "");
   return v + (n ? ` (${n})` : "");
 }
@@ -3548,7 +3553,7 @@ function hlNewsHtml(h) {
       ? `${esc(r.currency || "")}${fmtNum(r.value)} <span class="ou">${esc(r.unit || "")}</span>` : "";
     const clickable = CARD_BY_ID[r.detail] ? ` data-ops="${esc(r.detail)}" tabindex="0"` : "";
     const changed = r.changed && r.prevTrend
-      ? `<span class="chg-flag" title="1주 전 자료로 보면 ${esc(r.prevTrend)}였습니다">지난주에는 ${esc(r.prevTrend)}</span>` : "";
+      ? `<span class="chg-flag" title="1주 전 자료로 보면 ${esc(r.prevTrend)}${idaPast(r.prevTrend)}">지난주에는 ${esc(r.prevTrend)}</span>` : "";
     return `<tr class="ops-row"${clickable}>
       <td class="c-name"><div class="on">${esc(r.name)}${trendChip(r.trend, r.tone)}${changed}</div>${r.context ? `<div class="os">${esc(r.context)}</div>` : ""}</td>
       <td class="c-val">${val}${r.label ? `<div class="os">${esc(r.label)}</div>` : ""}</td>
@@ -3578,7 +3583,7 @@ function hlNewsHtml(h) {
   const UNIT_WORD = { "/FEU": "(40ft 1개)", "/bbl": "(배럴당)", "/mt": "(톤당)", "원/USD": "", "pt": "", "USD": "" };
   const leadValue = lead => {
     // 위안 선물(PP·PE)은 원화 톤당 값을 앞에 보인다.
-    if (lead.krw) return `<b>톤당 약 ${Math.round(lead.krw / 10000).toLocaleString("ko-KR")}만원</b>`;
+    if (lead.krw) return `<b>톤당 약 ${Math.round(lead.krw / 10000).toLocaleString("ko-KR")}만 원</b>`;
     const v = Math.abs(lead.value) >= 1000 ? Math.round(lead.value).toLocaleString("ko-KR") : fmtNum(lead.value);
     const u = String(lead.unit || "");
     const unit = u === "원/USD" ? "원" : "";
@@ -3743,7 +3748,7 @@ function hlNewsHtml(h) {
   const fmtP = v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(Math.abs(v) >= 100 ? 0 : 1) + "%";
   const fmtAxis = v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(Math.abs(v) < 10 && v % 1 ? 1 : 0) + "%";
   const cls = v => Math.abs(v) < 0.05 ? "" : v > 0 ? "up" : "down";
-  const fmtDay = t => { const d = new Date(t); return `${d.getFullYear() % 100}.${d.getMonth() + 1}.${d.getDate()}`; };
+  const fmtDay = t => { const d = new Date(t); return `${d.getFullYear() !== new Date().getFullYear() ? d.getFullYear() + "년 " : ""}${d.getMonth() + 1}/${d.getDate()}`; };
   const NS = "http://www.w3.org/2000/svg";
   const el = (tag, attrs) => { const e = document.createElementNS(NS, tag); Object.keys(attrs || {}).forEach(k => e.setAttribute(k, attrs[k])); return e; };
 

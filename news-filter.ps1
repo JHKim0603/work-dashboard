@@ -17,6 +17,13 @@ function Test-SpamHeadline {
         Write-Host "    (제목 아님 차단: $source | $title)"
         return $true
     }
+    # 출처 이름 자리에 주소만 온 기사('https://www.seoulilbo.co.kr/', 'www.areyou.co.kr')는 뺀다. 언론사 이름을 등록하지 않은 작은
+    # 사이트라 관련 없는 기사가 많았고, 화면에 주소가 그대로 찍혔다(2026-12-08 표현 점검).
+    if ($source -and $source.Trim() -match '^(https?://|www\.)') {
+        $script:spamBlocked++
+        Write-Host "    (출처가 주소뿐이라 차단: $source | $title)"
+        return $true
+    }
     $haystack = "$title $source"
     $hit = @($spamKeywords | Where-Object { $_ -and $haystack -match $_ }) + @($spamSources | Where-Object { $_ -and $source -and $source -match $_ })
     if (-not $hit.Count) { return $false }

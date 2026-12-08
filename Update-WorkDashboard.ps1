@@ -164,10 +164,10 @@ $weatherCodeKo = @{
     "45" = "안개"; "48" = "착빙 안개"
     "51" = "약한 이슬비"; "53" = "이슬비"; "55" = "강한 이슬비"
     "56" = "약한 착빙성 이슬비"; "57" = "강한 착빙성 이슬비"
-    "61" = "약한 비"; "63" = "보통 비"; "65" = "강한 비"
+    "61" = "약한 비"; "63" = "비"; "65" = "강한 비"
     "66" = "약한 착빙성 비"; "67" = "강한 착빙성 비"
-    "71" = "약한 눈"; "73" = "보통 눈"; "75" = "강한 눈"; "77" = "싸락눈"
-    "80" = "약한 소나기"; "81" = "보통 소나기"; "82" = "강한 소나기"
+    "71" = "약한 눈"; "73" = "눈"; "75" = "강한 눈"; "77" = "싸락눈"
+    "80" = "약한 소나기"; "81" = "소나기"; "82" = "강한 소나기"
     "85" = "약한 눈 소나기"; "86" = "강한 눈 소나기"
     "95" = "뇌우"; "96" = "우박 동반 뇌우"; "99" = "강한 우박 동반 뇌우"
 }
@@ -1614,7 +1614,8 @@ function Get-TrendStats {
     $yr = @($rows | Where-Object { $_.d -ge $last.d.AddDays(-365) })
     $span = ($last.d - $yr[0].d).TotalDays
     # 첫날을 넣어 센다(카드 그래프의 '기록 105일'과 같게, 전에는 같은 지표가 '최근 104일 중'으로 하루 어긋났음, 2026-12-04).
-    $rangeName = if ($span -ge 300) { "1년" } else { "최근 $([int]$span + 1)일" }
+    # 1년이 안 되는 자료는 '최근 109일 중'처럼 날 수로 적으면 숫자가 매일 바뀌고 왜 그 날 수인지 알 수 없어, 기록을 시작한 날로 적는다(2026-12-08).
+    $rangeName = if ($span -ge 300) { "1년" } else { "$($yr[0].d.Month)/$($yr[0].d.Day) 이후" }
     $vals = @($yr | ForEach-Object { $_.v })
     $max = ($vals | Measure-Object -Maximum).Maximum
     $min = ($vals | Measure-Object -Minimum).Minimum
@@ -1693,7 +1694,7 @@ function Get-TrendStats {
                 $sShort = switch ($dirs[0]) { "up" { "${k}${unitW}째 상승" } "down" { "${k}${unitW}째 하락" } default { "${k}${unitW} 연속 보합" } }
                 $sText = switch ($dirs[0]) { "up" { "${k}${unitW}째 오르고 있습니다" } "down" { "${k}${unitW}째 내리고 있습니다" } default { "${k}${unitW}째 큰 변화가 없습니다" } }
             } elseif ($k -eq 1 -and $k2 -ge 4 -and ($prevDir -eq "up" -or $prevDir -eq "down")) {
-                $sShort = "${k2}${unitW} $(if ($prevDir -eq 'up') { '상승' } else { '하락' }) 멈춤"
+                $sShort = "${k2}${unitW} 이어진 $(if ($prevDir -eq 'up') { '상승' } else { '하락' })이 멈춤"
                 $sText = "${k2}${unitW} 이어진 $(if ($prevDir -eq 'up') { '오름세' } else { '내림세' })가 $thisW 멈췄습니다"
             }
             $streak = [PSCustomObject]@{ dir = $dirs[0]; count = $k; unit = $unitW; prevDir = $prevDir; prevCount = $k2; short = $sShort; text = $sText }
@@ -1718,14 +1719,14 @@ function Get-TrendStats {
         percentile = $pctile
         band       = $band
         # 화면 문구용 위치. band(최고·상단 등)는 판정에 쓰는 내부 값이라 그대로 두고 읽는 말로 바꿔 적는다.
-        position   = "$rangeName 중 $(@{ '최고' = '가장 높음'; '최저' = '가장 낮음'; '상단' = '높은 편'; '중상단' = '중간보다 높음'; '중간' = '중간'; '중하단' = '중간보다 낮음'; '하단' = '낮은 편' }[$band])"
+        position   = "$rangeName$(if ($rangeName -eq '1년') { ' 중' }) $(@{ '최고' = '가장 높음'; '최저' = '가장 낮음'; '상단' = '높은 편'; '중상단' = '중간보다 높음'; '중간' = '중간쯤'; '중하단' = '중간보다 낮음'; '하단' = '낮은 편' }[$band])"
         longPosition = $(
             $spanAll = ($last.d - $rows[0].d).TotalDays
             if ($spanAll -ge 900) {
                 $allVals = @($rows | ForEach-Object { $_.v })
                 $pAll = [int][math]::Round(@($allVals | Where-Object { $_ -le $last.v }).Count / $allVals.Count * 100)
                 $yrs = [int][math]::Floor(($spanAll + 30) / 365)
-                if ($pAll -ge 50) { "${yrs}년 중 상위 $([math]::Max(1, 100 - $pAll))%" } else { "${yrs}년 중 하위 $([math]::Max(1, $pAll))%" }
+                if ($pAll -ge 90) { "${yrs}년 중 상위권" } elseif ($pAll -le 10) { "${yrs}년 중 하위권" } elseif ($pAll -ge 50) { "${yrs}년 중 중간보다 높음" } else { "${yrs}년 중 중간보다 낮음" }
             } else { "" })
         points     = $rows.Count
         since      = $since

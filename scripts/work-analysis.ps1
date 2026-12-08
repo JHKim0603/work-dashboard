@@ -300,12 +300,12 @@ function Get-OpsSummaryRow {
         $row.since = $t.since; $row.streak = $t.streak; $row.ratioS = $t.ratioS; $row.ratioL = $t.ratioL
         # 표와 메일의 이름 아래 작은 글씨: '2022년 10월 이후 최고'가 있으면 위치 대신 그것을, 이어서 '3주째 상승'.
         $ctx = @()
-        # 위치는 눈여겨볼 만할 때만 적는다(1년 중 최고·최저·높은 편·낮은 편, 몇 년 중 상위·하위 10% 안).
+        # 위치는 눈여겨볼 만할 때만 적는다(1년 중 최고·최저·높은 편·낮은 편, 몇 년 중 상위권·하위권 = 위·아래 10% 안).
         # '최근 77일 중 중간보다 낮음', '1년 중 중간, 5년 중 상위 49%'처럼 읽을 거리가 없는 위치는 뺐다(2026-11-12).
         if ($t.since) { $ctx += $t.since.short }
         else {
             if ($t.rangeName -eq "1년" -and @("최고", "최저", "상단", "하단") -contains [string]$t.band) { $ctx += $t.position }
-            if ($t.longPosition -and ([string]$t.longPosition -match '(상위|하위) (\d+)%') -and [int]$matches[2] -le 10) { $ctx += [string]$t.longPosition }
+            if ($t.longPosition -and ([string]$t.longPosition -match '(상위|하위)권$')) { $ctx += [string]$t.longPosition }
         }
         if ($t.streak -and $t.streak.short) { $ctx += $t.streak.short }
         $row.context = ($ctx -join ", ")
@@ -471,7 +471,7 @@ if ($config.opsSummary -and @($config.opsSummary.items).Count -gt 0) {
             default {
                 if ($r.tone -eq "up") { $hdir = 1; "$topicS 오름세로 돌아섰습니다." }
                 elseif ($r.tone -eq "down") { $hdir = -1; "$topicS 내림세로 돌아섰습니다." }
-                else { "$topicN 오르내림이 잦아들었습니다." }
+                else { "$topicN 등락 폭이 줄었습니다." }
             }
         }
         Add-Highlight $tag $txt ([string]$r.id) $hdir
@@ -888,7 +888,7 @@ if ($opsSummary) {
     foreach ($pair in @(@{ r = $pp; n = "PP" }, @{ r = $pe; n = "PE" })) {
         $r = $pair.r
         if (-not $r) { continue }
-        $won = if ($r.krw) { "톤당 약 $([math]::Round([double]$r.krw / 10000).ToString('N0'))만원($(& $fmtV $r))" } else { (& $fmtV $r) }
+        $won = if ($r.krw) { "톤당 약 $([math]::Round([double]$r.krw / 10000).ToString('N0'))만 원($(& $fmtV $r))" } else { (& $fmtV $r) }
         $mv = if ($null -ne $r.longPct) { " $(Get-PctMove $r 'long' $false)$(& $ratioTxt $r)" } else { "" }
         $t3 += "$($pair.n) 가격은 ${won}입니다.$mv$(if ($samePos) { '' } else { & $posTxt $r })"
     }

@@ -233,7 +233,7 @@ if ($typhoon) {
 "@
     }
     # GDACS 가 응답하지 않아 마지막으로 받은 정보를 쓴 날(2026-12-04)
-    if ($typhoon.stale) { $typhoonHtml = "<div style='font-size:12px;color:#a15c00;margin:0 0 4px;'>GDACS 가 이번 갱신에 응답하지 않아 $($typhoon.stale)에 받은 태풍 정보입니다.</div>" + $typhoonHtml }
+    if ($typhoon.stale) { $typhoonHtml = "<div style='font-size:12px;color:#a15c00;margin:0 0 4px;'>GDACS가 이번 갱신에 응답하지 않아 $($typhoon.stale)에 받은 태풍 정보입니다.</div>" + $typhoonHtml }
 } else {
     # GDACS 가 끝내 응답하지 않은 날. 전에는 $typhoonHtml 이 빈 채로 남아 메일에서 이 블록이
     # 통째로 사라졌다 - 페이지는 "가져오지 못했습니다"라고 말하는데 메일은 침묵했고, 태풍이
@@ -720,7 +720,7 @@ if ($opsSummary -and @($opsSummary.rows).Count -gt 0) {
         $body = if ($t.lead) {
             $chg = if ($t.change -and $null -ne $t.change.pct) { "<br>$($t.change.label) $(Get-PctText $t.change.pct)" } else { "" }
             # 위안 선물(PP·PE)은 원화 톤당 값으로 보인다(화면 타일과 같게).
-            $leadVal = if ($t.lead.krw) { "톤당 약 $([math]::Round([double]$t.lead.krw / 10000).ToString('N0'))만원" } else { "$($t.lead.currency)$(Format-PriceValue $t.lead.value)" }
+            $leadVal = if ($t.lead.krw) { "톤당 약 $([math]::Round([double]$t.lead.krw / 10000).ToString('N0'))만 원" } else { "$($t.lead.currency)$(Format-PriceValue $t.lead.value)" }
             "$($t.lead.name)<br><b>$leadVal</b>$chg"
         } else { [string](@($t.lines) | Select-Object -First 1) }
         "<td valign=top width=$tileW% style='border-left:3px solid $c;background:#fafaf8;'><font style='font-size:12px' color=#6e6c66>$($t.title)</font><br><b><font color=$c>$arrow$($t.word)</font></b><br><font style='font-size:12px' color=#3d3b37>$body</font></td>"
@@ -856,7 +856,7 @@ function Get-WeeklyReportText {
             $raw = "$($r.currency)$($num.ToString('#,0.##'))"
             $u = [string]$r.unit
             $unitTxt = if (-not $u -or $u -eq "pt" -or $u -eq "USD") { "" } elseif ($r.currency -and $u -match '^(위안|USD|달러)/') { $u -replace '^[^/]+', '' } else { $u }
-            $val = if ($r.krw) { "톤당 약 $([math]::Round([double]$r.krw / 10000).ToString('#,0'))만원($raw$(if ($n) { ', ' + $n }))" }
+            $val = if ($r.krw) { "톤당 약 $([math]::Round([double]$r.krw / 10000).ToString('#,0'))만 원($raw$(if ($n) { ', ' + $n }))" }
                    elseif ($u -eq "원/USD") { "$([math]::Round($num).ToString('#,0'))원$(if ($n) { " ($n)" })" }
                    else { "$raw$unitTxt$(if ($n) { " ($n)" })" }
             "$(if ($r.short) { $r.short } else { $r.name }) $val"
@@ -935,7 +935,7 @@ $emailHtml = @"
   $(Get-EmailSection "" ($materialsHtml -join "`n"))
   <div style="margin-top:16px;font-size:12px;color:#898781;line-height:1.6;">
     출처: 날씨 Open-Meteo, 공휴일 Nager.Date, 해외 휴무 Google 캘린더, 태풍 GDACS, 환율과 국제유가 Yahoo Finance, 국내 유가 오피넷, 운임지수 상하이해운거래소·한국해양진흥공사, 합성수지 선물 대련·정저우 상품거래소, 물가지수 한국은행, 수출입 통계 관세청, 해상 예보 Open-Meteo, 해협 통항 IMF PortWatch, KCl World Bank, 뉴스 Google 뉴스. 업무 참고용 요약입니다.<br>
-    자세한 내용은 <a href="$dashboardUrl" style="color:#2a78d6;">대시보드</a>에서 확인하세요.
+    자세한 내용은 <a href="$dashboardUrl" style="color:#2a78d6;">대시보드</a>에서 볼 수 있습니다.
   </div>
 </div>
 </body></html>
@@ -953,7 +953,7 @@ $wdHighlights = New-Object System.Collections.ArrayList
 if ($typhoon -and $typhoon.active.Count -gt 0) {
     $anyDirect = @($typhoon.active | Where-Object { $_.impact -eq "direct" }).Count -gt 0
     $names = (@($typhoon.active | ForEach-Object { $_.name }) -join ", ")
-    $kind = if ($anyDirect) { "직접영향" } else { "항로영향" }
+    $kind = if ($anyDirect) { "직접 영향" } else { "항로 영향" }
     [void]$wdHighlights.Add([PSCustomObject]@{ text = "태풍 $names $kind"; priority = 100 })
 }
 
