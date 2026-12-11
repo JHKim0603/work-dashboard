@@ -23,7 +23,6 @@ $expectedCards["power"] = "산업용 전기요금"
 # skipped, and calling that a failure would cry wolf on every keyless run.
 if ($env:OPINET_API_KEY) {
     $expectedCards["D047"] = "국내 경유 (전국평균)"
-    $expectedCards["B027"] = "국내 휘발유 (전국평균)"
 }
 
 # 덮어쓰기 전의 라벨을 떠 둔다. 메일 제목의 특이사항이 "이번 실행에 새로 들어온 값"만 고르는 데
@@ -663,7 +662,7 @@ foreach ($ev in @($config.chartEvents)) {
     [void]$chartEvents.Add([PSCustomObject]@{ date = [string]$ev.date; label = [string]$ev.label; ids = @($ev.ids | ForEach-Object { [string]$_ }) })
 }
 if ($safeFreight -and $safeFreight.scenario -and $safeFreight.scenario.until) {
-    [void]$chartEvents.Add([PSCustomObject]@{ date = [string]$safeFreight.scenario.until; label = "유류세 인하 종료 예정"; ids = @("D047", "B027") })
+    [void]$chartEvents.Add([PSCustomObject]@{ date = [string]$safeFreight.scenario.until; label = "유류세 인하 종료 예정"; ids = @("D047") })
 }
 $chartEventsJson = ConvertTo-Json -InputObject @($chartEvents) -Depth 4 -Compress
 if (-not $chartEventsJson -or $chartEventsJson -eq "null") { $chartEventsJson = "[]" }

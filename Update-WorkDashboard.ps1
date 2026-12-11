@@ -1310,10 +1310,9 @@ function Get-DomesticFuelPrices {
         $rows = @($resp.RESULT.OIL)
         if ($rows.Count -eq 0) { throw "empty OIL array (키가 유효하지 않을 수 있음)" }
 
-        # PRODCD: B027 = 휘발유, D047 = 자동차용 경유
+        # PRODCD: D047 = 자동차용 경유. 휘발유(B027)는 물류비와 직접 관계가 없어 2026-12-11 에 뺐다(경유와 같이 움직여 겹쳤음).
         $products = @(
             @{ code = "D047"; name = "국내 경유 (전국평균)" }
-            @{ code = "B027"; name = "국내 휘발유 (전국평균)" }
         )
 
         $out = foreach ($p in $products) {

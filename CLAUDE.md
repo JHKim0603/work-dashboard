@@ -29,7 +29,7 @@
 ## 실행과 확인
 
 - 로컬 실행(Windows PowerShell 5.1, 브라우저를 열지 않음, 약 3~5분): `$env:CI = "1"; .\Update-WorkDashboard.ps1`
-  로컬에는 오피넷 키가 없으면 경유·휘발유 계열이 빠지는 것이 정상입니다(`secrets.local.json.example` 참고).
+  로컬에는 오피넷 키가 없으면 경유 계열이 빠지는 것이 정상입니다(휘발유는 2026-12-11 에 뺌)(`secrets.local.json.example` 참고).
 - 로컬 실행 뒤 되돌릴 파일(봇이 관리): `data-history.json`, `typhoon-tracks.json`, `typhoon-last.json`, `mailed-labels.json`, `.last-digest`
 - 시험 실행: `gh workflow run update-dashboard.yml -R JHKim0603/work-dashboard -f send_email=false`
 - 메일 본문은 90KB 를 넘으면 실행 화면에 경고가 뜹니다. 막대나 표를 늘릴 때 용량을 확인합니다.
