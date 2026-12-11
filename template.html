@@ -1117,6 +1117,9 @@
   /* 화면 밖 구역은 볼 때 배치한다(2026-12-04). 그림마다 폭을 읽느라 페이지 전체 배치를 30~40번 다시 계산해 휴대폰에서 몇 초씩 굳었다.
      contain-intrinsic-size 의 auto 는 한 번 그린 뒤의 실제 높이를 기억해 바로가기와 스크롤이 덜 튄다. */
   #priceGroups > *, #secCost, #secCompare, #secTop, #secNews { content-visibility: auto; contain-intrinsic-size: auto 900px; }
+  /* auto 는 첫 배치 때 아직 어느 구역이 화면 밖인지 몰라 모든 구역을 배치했다. 스크립트가 먼 구역에 .far 를 달아 처음에는 건너뛰고,
+     화면 위아래 한 화면 안에 오면 뗀다(2026-12-11, 부동산 대시보드 19차와 같은 방식. 아래 스크립트 '먼 구역' 설명). */
+  .far { content-visibility: hidden !important; contain-intrinsic-size: auto 900px; }
 </style>
 </head>
 <body>
@@ -1235,6 +1238,26 @@ const HAS_FUEL_KEY = __HAS_FUEL_KEY__;
 const HAS_KCL = __HAS_KCL__;
 const MATERIALS = __MATERIALS_JSON__;
 const FETCHED_AT = "__FETCHED_AT__";
+
+// ---- 먼 구역은 다가갈 때 배치하고 그린다(2026-12-11, 부동산 대시보드 19차와 같은 방식) --------------------------------
+// 휴대폰 시험(CPU 4배 느리게, 글꼴 뺌)에서 첫 화면이 2.6~3.8초 굳었다. 가격 카드 그래프 26개가 칸 폭을 잴 때마다 앞 그림이 바꾼 페이지를
+// 다시 배치했다. 맨 위 '물류 운영 핵심 지표' 밖 구역(가격 묶음, 원가, 비교, 날씨·일정·태풍, 뉴스)은 처음에 .far(content-visibility: hidden)로
+// 배치를 건너뛰고, 화면 위아래 한 화면 안에 들어오면 .far 를 떼고 맡겨 둔 그림을 그린다. 글과 표는 지금처럼 바로 쓰고 폭을 재는 그림만 미룬다.
+// IntersectionObserver 가 없는 브라우저는 바로 그린다. 인쇄 전에는 모두 펼쳐 그린다. 바로가기는 도착한 뒤 위치를 한 번 더 맞춘다.
+const LZ_WAIT = new Map();
+const lzOpen = s => { if (!s.classList.contains("far")) return; if (LZ_IO) LZ_IO.unobserve(s); s.classList.remove("far");
+  const q = LZ_WAIT.get(s); LZ_WAIT.delete(s); if (q) q.forEach((f, el) => { if (el.isConnected) f(); }); };
+const LZ_IO = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) lzOpen(e.target); }), { rootMargin: "100% 0px" }) : null;
+const lzMark = s => { if (LZ_IO && s && !LZ_WAIT.has(s)) { s.classList.add("far"); LZ_WAIT.set(s, new Map()); LZ_IO.observe(s); } };
+["secCost", "secCompare", "secTop", "secNews"].forEach(id => lzMark(document.getElementById(id)));
+// 아직 먼 구역이면 그리기를 맡겨 두고 true 를 돌려준다. 같은 칸에 여러 번 맡기면(창 크기 바꿈 등) 마지막 것만 그린다.
+const lzLater = (el, fn) => { const s = LZ_IO && el && el.isConnected ? el.closest(".far") : null; if (!s) return false; LZ_WAIT.get(s).set(el, fn); return true; };
+window.addEventListener("beforeprint", () => document.querySelectorAll(".far").forEach(lzOpen));
+document.addEventListener("click", e => { const a = e.target.closest && e.target.closest('a[href^="#"]'); if (!a || !LZ_IO) return;
+  const t = a.getAttribute("href").length > 1 && document.getElementById(a.getAttribute("href").slice(1)); if (!t) return;
+  const s = t.closest(".far"); if (s) lzOpen(s);
+  const fix = () => { const m = parseFloat(getComputedStyle(t).scrollMarginTop) || 0; if (Math.abs(t.getBoundingClientRect().top - m) > 4) t.scrollIntoView({ block: "start" }); };
+  setTimeout(() => { fix(); setTimeout(fix, 200); }, 120); });
 
 function esc(s) {
   if (s === null || s === undefined) return "";
@@ -2709,7 +2732,7 @@ function sfPriceSvg(c) {
     .filter(p => isFinite(p.t) && p.t >= t0 && p.t <= t1 && typeof p.v === "number");
   if (pts.length < 2) return "";
   // 휴대폰에서는 그림이 통째로 줄어 글자가 6px 쯤이 됐다(2026-11-15). 좁은 화면은 그림 폭을 줄이고 이름표를 짧게 한다.
-  const narrow = window.innerWidth < 640;
+  const narrow = matchMedia("(max-width: 639.98px)").matches;  // innerWidth 를 읽으면 그 자리에서 페이지 전체를 다시 배치한다
   // 2026-11-24: 휴대폰 그림 폭을 실제 카드 폭(약 300px)에 가깝게 줄이고, 넓은 화면도 이름표를 12.5px 로 키웠다(둘 다 11px 아래였음).
   const W = narrow ? 300 : 640, H = narrow ? 150 : 132, PL = narrow ? 30 : 46, PR = narrow ? 86 : 124, PT = 10, PB = 18;
   const fs = ' style="font-size:12.5px"';
@@ -3256,6 +3279,7 @@ if (!HAS_KCL) {
 // 카드 그래프는 카드에 놓인 뒤 실제 폭을 재서 그 폭 그대로 다시 그린다. 고정 폭(320)으로 그리면 넓은 화면에서
 // 0.89배로 줄어 글자가 11px 쯤이 됐다(12px 기준 미달). 화면 폭이 바뀌면 다시 그린다.
 function drawCardChart(wrap) {
+  if (lzLater(wrap, () => drawCardChart(wrap))) return;
   const chartId = wrap.dataset.rangeChart, cd = CHART_DATA[chartId], c = CARD_BY_ID[wrap.dataset.rangeCard];
   if (!cd || !cd.points || !cd.points.length) return;
   const w = Math.round(wrap.clientWidth) || CH_CARD.W;
@@ -3265,10 +3289,11 @@ function drawCardChart(wrap) {
   attachChartHover(wrap);
 }
 function drawAllCardCharts() { document.querySelectorAll("#priceGroups .chart-wrap[data-range-card]").forEach(drawCardChart); }
+document.querySelectorAll("#priceGroups > [id]").forEach(lzMark);
 drawAllCardCharts();
 document.querySelectorAll("#priceGroups .chart-wrap:not([data-range-card])").forEach(attachChartHover);
 (function () {
-  let lastW = window.innerWidth, t = null;
+  let lastW = -1, t = null;  // 처음 폭은 읽지 않는다(그 자리에서 페이지를 다시 배치함). 첫 크기 바꿈 때 한 번 다시 그린다.
   window.addEventListener("resize", () => {
     if (window.innerWidth === lastW) return;
     lastW = window.innerWidth;
@@ -3783,7 +3808,7 @@ function hlNewsHtml(h) {
 
   let plot = null;
   function drawChart() {
-    if (!plot) return;
+    if (!plot || lzLater(plot, drawChart)) return;
     plot.innerHTML = "";
     const lines = pool.filter(x => color[x.id]).map(x => ({ x, r: pointsOf(x) })).filter(l => l.r).map(l => ({ x: l.x, pts: l.r.pts }));
     if (!lines.length) { plot.innerHTML = `<div class="cmp-empty">위에서 비교할 지표를 고르세요.</div>`; return; }
@@ -3955,7 +3980,7 @@ function hlNewsHtml(h) {
     a.textContent = "함께 보기";
     nav.insertBefore(a, nav.querySelector('a[href="#secTop"]') || nav.querySelector('a[href="#secNews"]'));
   }
-  let lastW = plot ? plot.clientWidth : 0, rt = null;
+  let lastW = -1, rt = null;  // 처음 폭은 읽지 않는다(먼 구역을 통째로 배치하게 됨). 첫 크기 바꿈 때 한 번 다시 그린다.
   window.addEventListener("resize", () => {
     clearTimeout(rt);
     rt = setTimeout(() => { if (plot && plot.clientWidth !== lastW) { lastW = plot.clientWidth; drawChart(); } }, 150);
