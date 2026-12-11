@@ -285,6 +285,8 @@ jobs:
         run: |
           mkdir -p _site
           cp dashboard.html _site/index.html
+          # 홈 화면 앱 설정과 아이콘(2026-12-11). 공개해도 되는 파일만 고른다.
+          cp manifest.webmanifest _site/ && cp -r icons _site/
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5

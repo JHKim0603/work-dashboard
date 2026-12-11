@@ -19,6 +19,10 @@
 <meta property="og:title" content="물류팀 운영 참고지표 Dashboard">
 <meta property="og:description" content="날씨·공휴일·태풍·원자재·물류 가격을 하루 한 번 모아 보는 업무 참고용 대시보드.">
 <meta property="og:locale" content="ko_KR">
+<!-- 휴대폰 홈 화면에 추가할 때 쓰는 이름과 아이콘(2026-12-11). 파일은 manifest.webmanifest, icons/ 이고 Pages 에 함께 올린다. -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="물류 대시보드">
 <style>
   .viz-root {
     color-scheme: light;
@@ -152,7 +156,8 @@
     font-size: 12px; color: var(--ink-muted); margin-top: 6px; text-align: right; line-height: 1.5;
   }
   .topbar .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
-  body.exec .topbar .update-btn:not(.alt) { display: none; }
+  /* 받은 링크(?view=exec)로 연 화면에서만 [지금 업데이트]를 숨긴다. 내가 켠 핵심만 보기에서는 그대로 둔다. */
+  body.exec-shared .topbar .update-btn:not(.alt) { display: none; }
 
   .wrap { max-width: var(--page-max); margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
   /* 구역 바로가기. 페이지가 길어 아래 구역까지 스크롤해야 했다. 위에 붙어 따라온다. */
@@ -641,10 +646,11 @@
     .kpi-main { grid-template-columns: minmax(0, 1fr); }
     .oh-title { font-size: 17px; }
   }
-  /* 경영진 요약 보기(?view=exec): 결론과 분야 타일만. 결론 문장이 주목할 점을 이미 담고 있어 표와 주목할 점 목록은 숨긴다. */
+  /* 핵심만 보기(옛 이름 경영진 요약 보기, ?view=exec): 결론과 분야 타일만. 결론 문장이 주목할 점을 이미 담고 있어 표와 주목할 점 목록은 숨긴다. */
   body.exec #jumpNav, body.exec #secTop, body.exec #priceGroups, body.exec #secCost, body.exec #secCompare, body.exec #secNews,
   body.exec .ops-body { display: none !important; }
   .exec-note { display: none; font-size: 12.5px; color: var(--ink-muted); margin-top: 10px; }
+  .exec-note .exec-off { margin-left: 6px; font: inherit; font-weight: 650; color: var(--accent); background: none; border: 1px solid var(--accent); border-radius: 6px; padding: 2px 8px; cursor: pointer; }
   body.exec .exec-note { display: block; }
   .ops-title { font-size: 15px; font-weight: 700; margin: 0 0 10px; color: var(--ink-primary); }
   .kpi-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
@@ -1044,7 +1050,7 @@
     .ll-table td[data-label]::before { content: attr(data-label) " "; color: var(--ink-muted); font-size: 12px; font-weight: 400; }
     .ll-table .ll-spark { margin: 4px 0; }
   }
-  /* 경영진 요약 화면에만 보이는 다가오는 일정 */
+  /* 핵심만 보기 화면에만 보이는 다가오는 일정 */
   .exec-sched { display: none; margin-top: 14px; border-top: 1px solid var(--gridline); padding-top: 10px; }
   body.exec .exec-sched { display: block; }
   .es-title { font-size: 13px; font-weight: 650; color: var(--ink-secondary); margin-bottom: 4px; }
@@ -1100,7 +1106,7 @@
     .ops-table .os, .ops-table .ou { font-size: 9.5px; }
     .trend-chip { font-size: 9.5px; padding: 0 5px; }
     #secOps { break-after: page; }
-    /* 경영진 요약 보기는 A4 한 장: 쪽 나눔 없이 출처까지 이어 찍고, 접힌 설명과 안내 문구는 뺀다. */
+    /* 핵심만 보기는 A4 한 장: 쪽 나눔 없이 출처까지 이어 찍고, 접힌 설명과 안내 문구는 뺀다. */
     body.exec #secOps { break-after: auto; }
     .exec-note, body.exec .ops-brief-more { display: none !important; }
     .kpi-tile.ref .kt-mean { font-size: 10px; }
@@ -1127,7 +1133,7 @@
          title="GitHub Actions 화면에서 [Run workflow]를 누르면 몇 분 뒤 새 값이 반영됩니다.">
         <span class="ico">🔄</span> 지금 업데이트
       </a>
-      <a class="update-btn alt" id="viewToggle" href="?view=exec" title="결론과 분야 타일만 보여 주는 화면입니다. 주소를 그대로 보내면 같은 화면이 열립니다.">경영진 요약 보기</a>
+      <a class="update-btn alt" id="viewToggle" href="?view=exec" title="결론과 분야 타일만 남깁니다(이 브라우저에 기억). 이 단추의 링크 주소를 보내면 받는 사람도 같은 화면으로 열립니다.">핵심만 보기</a>
     </div>
   </div>
 
@@ -3271,15 +3277,29 @@ document.querySelectorAll("#priceGroups .chart-wrap:not([data-range-card])").for
 })();
 wireFxCalc();
 
-// 경영진 요약 보기(?view=exec): 결론, 분야 타일, 주목할 점만 보이게 한다. 주소를 그대로 보내면 같은 화면이 열린다.
+// 핵심만 보기(옛 이름 경영진 요약 보기): 결론, 분야 타일, 다가오는 일정만 보이게 한다. 세 대시보드가 같은 이름을 쓴다(2026-12-11).
+// 고른 값은 이 브라우저에만 기억하고, 고른 적이 없으면 휴대폰(폭 700px 이하)은 핵심만 보기로 시작한다.
+// ?view=exec 주소는 그대로 살린다(받는 사람도 핵심만 보기로 열림, [지금 업데이트] 숨김). ?view=all 은 모두 보기로 연다.
 (function setupExecView() {
-  const exec = new URLSearchParams(location.search).get("view") === "exec";
-  if (exec) document.body.classList.add("exec");
+  const q = new URLSearchParams(location.search).get("view"), KEY = "work-core-v1";
+  let saved = null; try { saved = localStorage.getItem(KEY); } catch (e) { /* 저장소를 못 쓰면 화면 폭으로 정한다 */ }
+  let on = q === "exec" ? true : q === "all" ? false : saved !== null ? saved === "1" : matchMedia("(max-width: 700px)").matches;
   const t = document.getElementById("viewToggle");
-  if (t) {
-    t.textContent = exec ? "전체 화면 보기" : "경영진 요약 보기";
-    t.href = exec ? location.pathname : "?view=exec";
-  }
+  const apply = v => {
+    document.body.classList.toggle("exec", v);
+    if (t) { t.textContent = v ? "모두 보기" : "핵심만 보기"; t.href = v ? "?view=all" : "?view=exec"; t.setAttribute("aria-pressed", v ? "true" : "false"); }
+  };
+  if (q === "exec") document.body.classList.add("exec-shared");
+  apply(on);
+  const set = v => {
+    on = v; apply(v);
+    try { localStorage.setItem(KEY, v ? "1" : "0"); } catch (e) { /* 기억하지 못해도 화면은 바뀐다 */ }
+    if (q) { document.body.classList.remove("exec-shared"); history.replaceState(null, "", location.pathname + location.hash); }
+    // 접혀 있는 동안 화면 폭이 바뀌었으면 카드 그래프가 폭을 못 재고 그려졌다. 펼칠 때 다시 그린다.
+    if (!v) { drawAllCardCharts(); window.dispatchEvent(new Event("resize")); }
+  };
+  if (t) t.addEventListener("click", e => { e.preventDefault(); set(!on); });
+  document.addEventListener("click", e => { if (e.target.closest && e.target.closest(".exec-off")) set(false); });
 })();
 
 (function renderJumpNav() {
@@ -3674,7 +3694,7 @@ function hlNewsHtml(h) {
           return `<div class="es-row"><span>${esc(x.title)}${x.note && /예상/.test(x.note) ? ` <span class="es-d">(${esc(x.note)})</span>` : ""}</span><span class="es-d">${dt.getMonth() + 1}/${dt.getDate()} · ${x.dDay ? `D-${x.dDay}` : "오늘"}</span></div>`;
         }).join("")}</div>` : "";
       })()}
-      <div class="exec-note">전체 지표와 상세 화면은 위의 [전체 화면 보기]에서 볼 수 있습니다.</div>
+      <div class="exec-note">핵심만 보는 중입니다. 지표 표, 가격 그래프, 날씨·일정·태풍, 뉴스는 접었습니다.<button type="button" class="exec-off">모두 보기</button></div>
     </div>`;
   box.addEventListener("click", e => {
     if (e.target.closest("#opsWeekly")) { opsCopy(e.target.closest("#opsWeekly"), weeklyReportText); return; }
