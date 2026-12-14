@@ -117,7 +117,7 @@ def rule(code, desc):
 def r_pct_decimal(line):
     # 예외(공통 규칙 4): 기준선과 견주는 값(52주 고점 대비 하락률, 이평선·200일선까지 거리, 분할 단계 목록)은 반올림하면
     # 기준을 넘은 것처럼 보여 소수 첫째 자리를 둔다. 소수 값(10% 미만)과 나란히 적은 값은 자릿수를 맞춘다.
-    if re.search(r"고점|\d단계|단계 기준", line):
+    if re.search(r"고점|\d단계|단계 기준", line) or re.match(r"^지금 [+−-]\d", line.strip()):   # '지금 −16.0%'는 계기판의 고점 대비 하락률
         return
     small = [m for m in re.finditer(r"(?<![\d.,])[+−-]?\d\.\d%", line)]
     for m in re.finditer(r"(?<![\d.,])([+−-]?\d{2,3}\.\d+)(%p|%)", line):
