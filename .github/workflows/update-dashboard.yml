@@ -277,6 +277,15 @@ jobs:
             echo "nothing to commit"
           fi
 
+      # 표현 검사(2026-12-14, 세 저장소 같은 tools/text_lint.py, DASHBOARD-RULES.md 8장 5번): 화면과 메일 글에서
+      # 10% 이상 소수, 날짜 꼴, 괄호 겹침, 숫자 뒤 조사, 같은 끝맺음 반복, 상투어, 용어 통일, 기준 섞임을 찾아 실행 요약에 표로 남긴다.
+      # 경고만 하고 실행은 멈추지 않는다. 화면은 크롬 헤드리스로 스크립트를 돌린 뒤 검사한다(ubuntu 실행 환경에 크롬이 있음).
+      - name: Check wording (warning only)
+        continue-on-error: true
+        run: |
+          if [ -f email-summary.html ]; then python3 tools/text_lint.py email-summary.html --github || true; fi
+          python3 tools/text_lint.py dashboard.html --page --github || true
+
       # Publish only the page, not the repo root. Uploading '.' also served email-summary.html,
       # email-subject.txt and the delivery bookkeeping files at public URLs - and the mail is
       # where values kept out of this public repo on purpose (secrets rendered only into the

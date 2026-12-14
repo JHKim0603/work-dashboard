@@ -643,7 +643,8 @@ if ($safeFreight) {
         Add-Schedule ([DateTime]$sf.scenario.until) "정책" "유류세 인하 종료 예정" "경유 +$(Format-Won $sf.scenario.won)원 예상"
     }
     $wEnd = ([DateTime]$sf.window.effective).AddMonths(-1).AddDays(-1)
-    Add-Schedule $wEnd "정책" "내륙운송료 $($sf.window.label) 유가 산정 기간 종료" "$($sf.window.applyLabel) 적용분 $($sf.base.verdict) 예상$($sf.refTag)"
+    # 설명은 일정 줄에서 괄호로 감싸므로 '(참고)'를 ', 참고'로 쓴다(괄호 안 괄호 방지, 2026-12-14 표현 점검).
+    Add-Schedule $wEnd "정책" "내륙운송료 $($sf.window.label) 유가 산정 기간 종료" "$($sf.window.applyLabel) 적용분 $($sf.base.verdict) 예상$(if ($sf.refTag) { ', 참고' })"
 }
 foreach ($ev in @($config.scheduleEvents)) {
     if (-not $ev -or -not $ev.date -or -not $ev.title) { continue }
@@ -826,10 +827,48 @@ if ($opsSummary) {
     # 환율과 유가는 각자 판정과 같은 기간으로 쓴다('참고로 …', '같은 기간 …'은 뺐다).
     if ($fx) { $hlText += (Get-TrendSentence $fx "원/달러 환율은") }
     if ($br) { $hlText += (Get-TrendSentence $br "국제유가(브렌트)는") }
+    # 같은 기간 말을 한 번만(2026-12-14 표현 점검, 국내 시황 기사 참고). 결론이 '…은 3개월 동안 37% 올랐습니다. PP 가격은 3개월 동안 …
+    # 원/달러 환율은 3개월 동안 … 국제유가(브렌트)는 3개월 동안 …'처럼 네 번 되풀이했다. 그 기간 문장이 셋 이상이면 기간을 맨 앞에 한 번 쓰고,
+    # 같은 쪽으로 움직인 지표는 '부산→동남아 해상운임은 37%, PP 가격은 3.5% 올랐고'처럼 묶고, 다음 문장에만 '같은 기간'을 붙인다.
+    # 기간이 다른 문장(최근 1개월, 연속 기록, 내륙운송료 예상)은 그 뒤에 둔다.
+    function Join-PeriodText {
+        param([string[]]$sents, [string]$period = "3개월 동안")
+        $sents = @($sents | Where-Object { $_ })
+        $inP = @($sents | Where-Object { $_.Contains(" $period ") })
+        if ($inP.Count -lt 3) { return $sents }
+        $rest = @($sents | Where-Object { -not $_.Contains(" $period ") })
+        $merged = New-Object System.Collections.ArrayList
+        foreach ($s in @($inP | ForEach-Object { $_.Replace(" $period ", " ") })) {
+            if ($merged.Count) {
+                $mp = [regex]::Match([string]$merged[$merged.Count - 1], '^(.+?[은는] [\d.,]+%) (올랐|내렸)습니다\.$')
+                $ms = [regex]::Match($s, '^(.+?[은는] [\d.,]+%) (올랐|내렸)(.*)$')
+                if ($mp.Success -and $ms.Success -and $mp.Groups[2].Value -eq $ms.Groups[2].Value) {
+                    $merged[$merged.Count - 1] = "$($mp.Groups[1].Value), $($ms.Groups[1].Value) $($ms.Groups[2].Value)$($ms.Groups[3].Value)"
+                    continue
+                }
+            }
+            [void]$merged.Add($s)
+        }
+        $merged[0] = "$period $($merged[0])"
+        if ($merged.Count -ge 2) { $merged[1] = "같은 기간 $($merged[1])" }
+        @($merged) + $rest
+    }
+    # 이어지는 두 문장의 주어가 같으면 뒤 문장의 주어를 뺀다('상하이발 운임(SCFI)은 … 올랐습니다. 상하이발 운임(SCFI)이 3주째 …' → '… 3주째 …').
+    function Remove-RepeatSubject {
+        param([string[]]$sents)
+        $out = @(); $prevSubj = ""
+        foreach ($s in @($sents | Where-Object { $_ })) {
+            $m = [regex]::Match([string]$s, '^(.+?)(은|는|이|가) ')
+            $subj = if ($m.Success) { $m.Groups[1].Value } else { "" }
+            if ($subj -and $subj -eq $prevSubj) { $out += $s.Substring($m.Length) } else { $out += $s }
+            $prevSubj = $subj
+        }
+        $out
+    }
     # 결론 문단이 이미 말한 지표(메일의 주목할 점에서 같은 문장을 되풀이하지 않는 데 쓴다)
     $hlIds = @(@($fr, $pp, $pe, $fx, $br) | Where-Object { $_ } | ForEach-Object { [string]$_.id })
     $opsSummary | Add-Member -NotePropertyName headlineIds -NotePropertyValue $hlIds -Force
-    $opsSummary | Add-Member -NotePropertyName headline -NotePropertyValue ([PSCustomObject]@{ tone = $hlTone; title = $hlTitle; text = (@($hlText | Where-Object { $_ }) -join " ") }) -Force
+    $opsSummary | Add-Member -NotePropertyName headline -NotePropertyValue ([PSCustomObject]@{ tone = $hlTone; title = $hlTitle; text = ((Join-PeriodText @($hlText)) -join " ") }) -Force
 
     # 브리핑(요약판 [자세히], 주간 보고): 분야별 두세 문장.
     $brief = New-Object System.Collections.ArrayList
@@ -847,9 +886,12 @@ if ($opsSummary) {
     $ratioTxt = { param($r) $x = Get-RatioSentence $r "long"; if ($x) { " $x" } else { "" } }
     $t1 = @()
     if ($fr) {
-        $frName = if ([string]$fr.id -eq "kcci-sea") { "부산→동남아 운임은 40ft 컨테이너 1개에" } else { "$($fr.short)$(Get-Josa $fr.short '은' '는')" }
-        $t1 += "$frName $(& $fmtV $fr)입니다."
-        $t1 += (Get-MoveSentence $fr "이 운임은" $false) + (& $ratioTxt $fr) + (& $posTxt $fr)
+        # 값과 변화를 한 문장으로(2026-12-14 표현 점검: '…$1,639입니다. 이 운임은 3개월 동안 37% 올랐습니다.'처럼 끊겼음). 단위는 '40피트'.
+        $frName = if ([string]$fr.id -eq "kcci-sea") { "부산→동남아 운임은 40피트 컨테이너 1개에" } else { "$($fr.short)$(Get-Josa $fr.short '은' '는')" }
+        $frVal = & $fmtV $fr
+        $frMv = Get-MoveSentence $fr "이 운임은" $false
+        if ($frMv -match '^이 운임은 (.+)$') { $t1 += "$frName $frVal$(Get-JosaRo $frVal) $($matches[1])$(& $ratioTxt $fr)$(& $posTxt $fr)" }
+        else { $t1 += "$frName ${frVal}입니다."; $t1 += $frMv + (& $ratioTxt $fr) + (& $posTxt $fr) }
     }
     $sc = $rowOf["scfi"]
     if ($sc -and $null -ne $sc.longPct -and [string]$fr.id -ne "scfi") { $t1 += (Get-MoveSentence $sc "상하이발 운임(SCFI)은") }
@@ -859,7 +901,7 @@ if ($opsSummary) {
         if ($x -and $x.streak -and $x.streak.text -and ($x.streak.count -ge 3 -or $x.streak.count -eq 1)) { Get-StreakSentence $x $x.short }
     })
     $t1 += @($streakTxt | Select-Object -First 2)
-    Add-Brief "해상운임" (($t1 | Where-Object { $_ }) -join " ")
+    Add-Brief "해상운임" ((Remove-RepeatSubject @($t1 | Where-Object { $_ })) -join " ")
     if ($sf -and $sf.base) {
         $t2 = @()
         if ($sf.applied -and $sf.applied.since) {
@@ -888,24 +930,35 @@ if ($opsSummary) {
         $r = $pair.r
         if (-not $r) { continue }
         $won = if ($r.krw) { "톤당 약 $([math]::Round([double]$r.krw / 10000).ToString('N0'))만 원($(& $fmtV $r))" } else { (& $fmtV $r) }
-        $mv = if ($null -ne $r.longPct) { " $(Get-PctMove $r 'long' $false)$(& $ratioTxt $r)" } else { "" }
-        $t3 += "$($pair.n) 가격은 ${won}입니다.$mv$(if ($samePos) { '' } else { & $posTxt $r })"
+        $mv = if ($null -ne $r.longPct) { Get-PctMove $r 'long' $false } else { "" }
+        # '…183만 원(¥9,251)입니다. 3개월 동안 3.5% 올랐습니다.' → '…183만 원(¥9,251)으로 3개월 동안 3.5% 올랐습니다.'(2026-12-14)
+        $t3 += if ($mv) { "$($pair.n) 가격은 $won$(Get-JosaRo $won) $mv$(& $ratioTxt $r)$(if ($samePos) { '' } else { & $posTxt $r })" }
+            else { "$($pair.n) 가격은 ${won}입니다.$(if ($samePos) { '' } else { & $posTxt $r })" }
     }
     if ($samePos) { $t3 += "두 가격 모두 $($pp.position)입니다." }
-    # 국내 수지 물가지수(한국은행, 월간)의 전월 대비: 국내에 얼마나 반영됐는지
-    foreach ($pair in @(@{ id = "ppi-pp-resin"; n = "국내 PP 수지" }, @{ id = "ppi-pe-resin"; n = "국내 PE 수지" })) {
+    # 국내 수지 물가지수(한국은행, 월간)의 전월 대비: 국내에 얼마나 반영됐는지. 같은 달에 같은 쪽으로 움직였으면 한 문장으로 묶는다.
+    $ppiRows = @(foreach ($pair in @(@{ id = "ppi-pp-resin"; n = "국내 PP 수지"; k = "PP" }, @{ id = "ppi-pe-resin"; n = "국내 PE 수지"; k = "PE" })) {
         $c = @($priceCards | Where-Object { [string]$_.id -eq $pair.id })[0]
         if (-not $c -or @($c.points).Count -lt 2) { continue }
         $cp = @($c.points)
         $m = [double]$cp[-1].value / [double]$cp[-2].value * 100 - 100
         $mon = if ([string]$cp[-1].label -match '^\d{4}-(\d{2})$') { "$([int]$matches[1])월" } else { [string]$cp[-1].label }
-        $t3 += if ([math]::Abs($m) -lt 0.05) { "$($pair.n) 물가지수는 ${mon}에 전월과 같습니다." }
-            else { "$($pair.n) 물가지수는 ${mon}에 전월보다 $([math]::Abs($m).ToString('0.0'))% $(if ($m -gt 0) { '올랐습니다' } else { '내렸습니다' })." }
+        [PSCustomObject]@{ n = $pair.n; k = $pair.k; m = $m; mon = $mon }
+    })
+    $ppiWord = { param($m) if ($m -gt 0) { '올랐습니다' } else { '내렸습니다' } }
+    if ($ppiRows.Count -eq 2 -and $ppiRows[0].mon -eq $ppiRows[1].mon -and [math]::Abs($ppiRows[0].m) -ge 0.05 -and [math]::Abs($ppiRows[1].m) -ge 0.05 -and ([math]::Sign($ppiRows[0].m) -eq [math]::Sign($ppiRows[1].m))) {
+        $t3 += "국내 PP·PE 수지 물가지수는 $($ppiRows[0].mon)에 전월보다 각각 $([math]::Abs($ppiRows[0].m).ToString('0.0'))%, $([math]::Abs($ppiRows[1].m).ToString('0.0'))% $(& $ppiWord $ppiRows[0].m)."
+    } else {
+        foreach ($x in $ppiRows) {
+            $t3 += if ([math]::Abs($x.m) -lt 0.05) { "$($x.n) 물가지수는 $($x.mon)에 전월과 같습니다." }
+                else { "$($x.n) 물가지수는 $($x.mon)에 전월보다 $([math]::Abs($x.m).ToString('0.0'))% $(& $ppiWord $x.m)." }
+        }
     }
     Add-Brief "부자재" ($t3 -join " ")
     $t4 = @()
-    if ($fx) { $t4 += "원/달러 환율은 $([math]::Round([double]$fx.value).ToString('N0'))원입니다."; if ($null -ne $fx.longPct) { $t4[-1] += " $(Get-PctMove $fx 'long' $true)" } }
-    if ($br) { $t4 += "국제유가(브렌트)는 배럴당 $(& $fmtV $br)입니다."; if ($null -ne $br.longPct) { $t4[-1] += " $(Get-PctMove $br 'long' $true)" } }
+    # '1,319원입니다. 3개월 동안 …' → '1,319원으로 3개월 동안 …'(2026-12-14)
+    if ($fx) { $fxV = "$([math]::Round([double]$fx.value).ToString('N0'))원"; $t4 += if ($null -ne $fx.longPct) { "원/달러 환율은 $fxV$(Get-JosaRo $fxV) $(Get-PctMove $fx 'long' $true)" } else { "원/달러 환율은 ${fxV}입니다." } }
+    if ($br) { $brV = "배럴당 $(& $fmtV $br)"; $t4 += if ($null -ne $br.longPct) { "국제유가(브렌트)는 $brV$(Get-JosaRo $brV) $(Get-PctMove $br 'long' $true)" } else { "국제유가(브렌트)는 ${brV}입니다." } }
     $dsl = $rowOf["D047"]
     if ($dsl -and $null -ne $dsl.value) { $t4 += "국내 경유는 리터당 $([math]::Round([double]$dsl.value).ToString('N0'))원입니다." }
     Add-Brief "환율·유가" ($t4 -join " ")

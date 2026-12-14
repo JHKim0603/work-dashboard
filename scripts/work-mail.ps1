@@ -35,9 +35,10 @@ $weatherRowsHtml = foreach ($w in $weather) {
     $dayRows = foreach ($d in @($w.days | Select-Object -First 3)) {
         $dAdvisoryHtml = Get-AdvisoryHtml $d.advisories
         $dateStr = Format-DateOnly $d.date
-        $md = if ($dateStr.Length -ge 10) { $dateStr.Substring(5) } else { $dateStr }
         [DateTime]$parsedDay = Get-Date
         $dow = if ([DateTime]::TryParse($dateStr, [ref]$parsedDay)) { $dayNames[[int]$parsedDay.DayOfWeek] } else { "" }
+        # 날짜는 '12/14(월)' 꼴(공통 규칙 4, 2026-12-14 표현 점검: 전에는 '12-14 (월)'). Format-MailMd 는 이 아래에 있어 여기서 만든다.
+        $md = if ($dow) { "$($parsedDay.Month)/$($parsedDay.Day)($dow)" } elseif ($dateStr.Length -ge 10) { $dateStr.Substring(5) } else { $dateStr }
         $isWeekend = $dow -eq "토" -or $dow -eq "일"
         $dayColor = if ($isWeekend) { "#b3221f" } else { "#3d3b37" }
         # Only call out rain worth planning around - colouring every row defeats the purpose.
@@ -45,7 +46,7 @@ $weatherRowsHtml = foreach ($w in $weather) {
         $rainWeight = if ([int]$d.chanceOfRain -ge 60) { "700" } else { "400" }
         @"
 <tr>
-  <td style="padding:4px 8px 4px 0;white-space:nowrap;color:$dayColor;font-weight:600;">$md ($dow)</td>
+  <td style="padding:4px 8px 4px 0;white-space:nowrap;color:$dayColor;font-weight:600;">$md</td>
   <td style="padding:4px 8px 4px 0;color:#52514e;">$($d.desc)</td>
   <td style="padding:4px 8px 4px 0;white-space:nowrap;color:#0b0b0b;font-weight:600;">$($d.minC)° / $($d.maxC)°</td>
   <td style="padding:4px 8px 4px 0;white-space:nowrap;color:$rainColor;font-weight:$rainWeight;">☂ $($d.chanceOfRain)%</td>
@@ -107,7 +108,8 @@ if ($holiday -or $foreignSoon.Count -gt 0 -or $policySoon.Count -gt 0) {
     $fRows = foreach ($f in $foreignSoon) {
         $dText = if ($f.dDay -le 0) { "진행 중" } else { "D-$($f.dDay)" }
         $fLen = if ([int]$f.days -gt 1) { "$($f.days)일, " } else { "" }
-        "<div style='font-size:12.5px;color:#3d3b37;margin-top:4px;'><b>$($f.country) $($f.name)</b> $(Format-MailRange $f.startDate $f.endDate)($fLen$dText) <span style='color:#898781;'>$($f.impact)</span></div>"
+        # '1/1(금)(D-18)'처럼 괄호를 붙여 쓰지 않고 쉼표로 잇는다(공통 규칙 3, 2026-12-14 표현 점검).
+        "<div style='font-size:12.5px;color:#3d3b37;margin-top:4px;'><b>$($f.country) $($f.name)</b> $(Format-MailRange $f.startDate $f.endDate), $fLen$dText <span style='color:#898781;'>$($f.impact)</span></div>"
     }
     $fHtml = if ($fRows) { "<div style='margin-top:10px;padding-top:9px;border-top:1px solid #e1e0d9;font-size:12px;font-weight:700;color:#6e6c66;'>베트남·중국 휴무(30일 안)</div>$($fRows -join '')" } else { "" }
     $pRows = foreach ($e in $policySoon) {
@@ -178,7 +180,7 @@ if ($typhoon) {
   <td style="padding:3px 8px 3px 0;white-space:nowrap;">$(Get-TyphoonBadge $t.impact)</td>
   <td style="padding:3px 8px 3px 0;font-weight:600;color:#3d3b37;white-space:nowrap;">$($t.name)</td>
   <td style="padding:3px 8px 3px 0;color:#0b0b0b;font-weight:600;white-space:nowrap;">$($t.daysAgo)일 전</td>
-  <td style="padding:3px 0;color:#6e6c66;">$(Format-DateOnly $t.toDate) 소멸, $(Get-TyphoonWhere $t)</td>
+  <td style="padding:3px 0;color:#6e6c66;">$(Format-MailMd (Format-DateOnly $t.toDate)) 소멸, $(Get-TyphoonWhere $t)</td>
 </tr>
 "@
     }
@@ -411,7 +413,7 @@ $priceRowsHtml = foreach ($c in $priceCards) {
       <span style="font-size:20px;font-weight:700;color:#0b0b0b;">$($c.currency)$(Format-PriceValue $latest.value)</span>
       <span style="font-size:12px;color:#898781;">$($c.unit)</span>
       <span style="font-size:13px;margin-left:5px;">$($change.html)</span>
-      <span style="font-size:12px;color:#898781;">$($latest.label) 기준$(if ($c.krwPerUnit) { ", 약 $(([double]$c.krwPerUnit).ToString('N0'))원/톤" })</span>
+      <span style="font-size:12px;color:#898781;">$($latest.label) 기준$(if ($c.krwPerUnit) { ", 톤당 약 $([math]::Round([double]$c.krwPerUnit / 10000).ToString('N0'))만 원" })</span>
     </div>
     $targetHtml
     $chartHtml
@@ -612,7 +614,8 @@ if ($highlights.Count -gt 0) {
         $chip = if ($h.reason) {
             "<span style='display:inline-block;font-size:12px;font-weight:700;background:#2b2a27;color:#ffffff;padding:1px 7px;border-radius:4px;margin-right:6px;'>$($h.reason)</span>"
         } else { "" }
-        $meta = Get-HtmlText ((@($h.source, $h.date) | Where-Object { $_ }) -join ", ")
+        # 기사 날짜도 '12/10(목)' 꼴(공통 규칙 4, 2026-12-14 표현 점검: 전에는 2026-12-10).
+        $meta = Get-HtmlText ((@($h.source, $(if ($h.date) { Format-MailMd ([string]$h.date) })) | Where-Object { $_ }) -join ", ")
         "<div style='margin-top:8px;'>$chip<a href='$(Get-HtmlText $h.link)' style='font-size:13px;font-weight:700;color:#0b0b0b;text-decoration:none;'>$(Get-HtmlText $h.title)</a><div style='font-size:12px;color:#898781;margin-top:2px;'>$meta</div></div>"
     }
     $highlightHtml = @"
@@ -628,7 +631,7 @@ $materialsHtml = foreach ($m in $materials) {
     $newsLines = foreach ($n in ($m.news | Select-Object -First 3)) {
         # Outlet and date were already fetched but thrown away here, leaving three unattributed
         # blue lines - knowing who ran it and when is most of what makes a headline worth trusting.
-        $meta = Get-HtmlText ((@($n.source, $n.date) | Where-Object { $_ }) -join ", ")
+        $meta = Get-HtmlText ((@($n.source, $(if ($n.date) { Format-MailMd ([string]$n.date) })) | Where-Object { $_ }) -join ", ")
         $nTitle = Get-HtmlText $n.title
         $nLink = Get-HtmlText $n.link
         $metaHtml = if ($meta) { "<div style='font-size:12px;color:#898781;margin-top:1px;'>$meta</div>" } else { "" }
@@ -822,7 +825,7 @@ function Get-WeeklyReportText {
         $c = @($priceCards | Where-Object { [string]$_.id -eq $id })[0]
         if ($c) { @($c.points) } else { @() }
     }
-    [void]$lines.Add("■ 분야별 (지금 값, 전주 대비)")
+    [void]$lines.Add("■ 분야별 (흐름은 1·3개월 기준, 괄호 안은 전주 대비)")
     foreach ($cat in @($opsSummary.categories)) {
         $items = @($cat.items)
         if ($items -contains "safe-freight") {
@@ -850,7 +853,7 @@ function Get-WeeklyReportText {
             if ($r.since) { $notes += [string]$r.since.short }
             elseif ($r.rangeName -eq "1년" -and ($r.band -eq "최고" -or $r.band -eq "최저")) { $notes += "1년 중 $($r.band)" }
             if ($r.streak -and $r.streak.short) { $notes += [string]$r.streak.short }
-            if ($r.changed -and $r.prevTrend) { $notes += "지난주 $($r.prevTrend)에서 $($r.trend)$(Get-JosaRo ([string]$r.trend)) 바뀜" }
+            if ($r.changed -and $r.prevTrend) { $notes += "흐름이 지난주 $($r.prevTrend)에서 $($r.trend)$(Get-JosaRo ([string]$r.trend)) 바뀜" }
             $n = $notes -join ", "
             $num = [double]$r.value
             $raw = "$($r.currency)$($num.ToString('#,0.##'))"

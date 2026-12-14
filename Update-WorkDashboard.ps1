@@ -308,6 +308,8 @@ function Get-HolidayBlock {
             if ($fixedDates.ContainsKey($name) -and $d.ToString("MM-dd") -ne $fixedDates[$name]) {
                 $name = "$name 대체공휴일"
             }
+            # 화면 이름은 국내 기사·주식 대시보드와 같은 '성탄절'(Nager 이름은 '크리스마스', 2026-12-14 표현 점검). 대체공휴일 판정은 위에서 원래 이름으로 한다.
+            $name = $name -replace '^크리스마스', '성탄절'
             $holidayByDate[$d.ToString("yyyy-MM-dd")] = $name
         }
 
@@ -2400,6 +2402,8 @@ function Get-NewsHeadlines {
             if ($title -match '^(.*) - ([^-]{1,40})$') {
                 $title = $matches[1].Trim(); $source = $matches[2].Trim()
             }
+            # 제목 맨 앞의 '- '(언론사 RSS 가 붙인 글머리)는 뗀다(2026-12-14 표현 점검: '· - 선박 해체 시장에…'로 보였음).
+            $title = ([string]$title) -replace '^[-–·\s]+', ''
             # RSS pubDate is RFC-822 with English month/day names ("Tue, 26 Aug 2026 ..."), which
             # a non-English culture can't parse - and an unguarded throw here loses every headline
             # from the whole feed, not just the one bad item. Parse invariantly, skip on failure.

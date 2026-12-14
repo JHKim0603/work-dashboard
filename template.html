@@ -1382,7 +1382,7 @@ function seaRows(w) {
       if (!d) return `<span class="sea-cell">–</span>`;
       const wave = typeof d.wave === "number" ? `${d.wave.toFixed(1)}m` : "–";
       const wind = typeof d.wind === "number" ? `${Math.round(d.wind)}m/s` : "";
-      return `<span class="sea-cell${d.warn ? " warn" : ""}" title="${esc(s.name)} ${esc(dt)}: 최대 파고 ${wave}, 3시간 이어진 풍속 ${wind || "–"}"><b>${wave}</b><small>${wind}</small></span>`;
+      return `<span class="sea-cell${d.warn ? " warn" : ""}" title="${esc(s.name)} ${esc(dayLabel(dt))}: 최대 파고 ${wave}, 3시간 이어진 풍속 ${wind || "–"}"><b>${wave}</b><small>${wind}</small></span>`;
     }).join("");
     return `<div class="sea-name">${esc(s.name)}</div><div class="sea-cells">${cells}</div>`;
   }).join("");
@@ -1416,7 +1416,7 @@ if (!WEATHER || WEATHER.length === 0) {
         ? `<span class="wd-adv ${tone}" title="${esc(advText)}" aria-label="${esc(advText)}">!</span>`
         : `<span class="wd-adv" aria-hidden="true"></span>`;
       return `
-        <div class="week-day" title="${esc(d.date)} ${esc(d.desc)} ${d.minC}~${d.maxC}°C, 강수확률 ${d.chanceOfRain}%">
+        <div class="week-day" title="${esc(dayLabel(d.date))} ${esc(d.desc)} ${d.minC}~${d.maxC}°C, 강수확률 ${d.chanceOfRain}%">
           <span class="wd-label${d.date === todayStr ? " today" : ""}">${esc(label).replace("(", "<wbr>(")}</span>
           <span class="wd-icon">${weatherIcon(d.desc)}</span>
           <span class="wd-max">${d.maxC}°</span>
@@ -1604,7 +1604,7 @@ if (!TYPHOON) {
     }).join("");
 
     const gap = row.gapMedian
-      ? `과거 이맘때는 다음 태풍까지 보통 <b>${row.gapMedian}일</b>쯤 걸렸습니다 <span class="clim-dim">(절반은 ${row.gapQ1}~${row.gapQ3}일 사이, 지난 기록 ${row.gapN}번 기준)</span>`
+      ? `과거 이맘때는 다음 태풍까지 보통 <b>${row.gapMedian}일</b>쯤 걸렸습니다. <span class="clim-dim">절반은 ${row.gapQ1}~${row.gapQ3}일 사이였습니다(지난 기록 ${row.gapN}번 기준).</span>`
       : `이 시기는 지난 기록이 적어 간격을 계산하지 않습니다.`;
 
     const legLine = legOrder.map(k =>
@@ -1640,7 +1640,7 @@ if (!TYPHOON) {
       past.map(t => `
         <div class="typhoon-row past">
           ${impactTag(t)} <b>${esc(t.name)}</b> <span class="ago">${t.daysAgo}일 전</span><br>
-          ${esc((t.toDate || "").slice(0, 10))} 소멸, ${whereText(t)}${trackNote(t)}
+          ${esc(dayLabel((t.toDate || "").slice(0, 10)))} 소멸, ${whereText(t)}${trackNote(t)}
           <a href="${esc(t.reportUrl)}" target="_blank" rel="noopener">리포트</a>
         </div>`).join("")
     : "";
@@ -3453,7 +3453,7 @@ function weeklyReportText() {
     if (r.currency && /^(위안|USD|달러)\//.test(u)) return u.replace(/^[^/]+/, "");
     return u;
   };
-  lines.push("■ 분야별 (지금 값, 전주 대비)");
+  lines.push("■ 분야별 (흐름은 1·3개월 기준, 괄호 안은 전주 대비)");
   (OPS_SUMMARY.categories || []).forEach(cat => {
     const items = cat.items || [];
     if (items.indexOf("safe-freight") >= 0) {
@@ -3479,7 +3479,7 @@ function weeklyReportText() {
       if (r.since) notes.push(r.since.short);
       else if (r.rangeName === "1년" && (r.band === "최고" || r.band === "최저")) notes.push(`1년 중 ${r.band}`);
       if (r.streak && r.streak.short) notes.push(r.streak.short);
-      if (r.changed && r.prevTrend) notes.push(`지난주 ${r.prevTrend}에서 ${r.trend}${josaRo(r.trend)} 바뀜`);
+      if (r.changed && r.prevTrend) notes.push(`흐름이 지난주 ${r.prevTrend}에서 ${r.trend}${josaRo(r.trend)} 바뀜`);
       return `${r.short || r.name} ${reportValue(r, unitOf, notes)}`;
     });
     const t = tileByKey[cat.key];
