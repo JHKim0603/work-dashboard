@@ -909,6 +909,7 @@ $(Get-MailLabel "주간 보고")
 # 순서와 구역 이름은 화면과 같다(2026-11-13): [핵심 지표] → 수집 실패 → [주간 보고] → [날씨·일정·태풍] 날씨, 일정, 태풍 → [수급 뉴스] 눈여겨볼 기사, 분야별 기사.
 # 예전에는 44일 뒤 연휴 상자가 결론보다 먼저 나와 휴대폰 첫 화면이 연휴 안내였다.
 # 타일 줄은 <!--FALLBACK_START-->…<!--FALLBACK_END--> 로 감싸 그림이 들어가면 mail_charts.py 가 지운다(숫자가 그림·표와 세 번 겹쳤다).
+# <!--HEALTH--> 자리에는 워크플로의 tools/health_check.py 가 세 대시보드 자동 실행에 이상이 있는 날만 '자동 실행 점검' 상자를 끼운다(2026-12-23).
 $emailHtml = @"
 <!DOCTYPE html>
 <html lang="ko">
@@ -925,6 +926,7 @@ $emailHtml = @"
     <a href="$dashboardUrl" style="display:inline-block;background:#2a78d6;color:#ffffff;font-size:13px;font-weight:bold;text-decoration:none;padding:10px 18px;border-radius:6px;">📋 대시보드 열기 →</a>
     <a href="$updateUrl" style="display:inline-block;margin-left:8px;background:#ffffff;color:#2a78d6;border:1px solid #cfe0f5;font-size:13px;font-weight:bold;text-decoration:none;padding:9px 16px;border-radius:6px;">🔄 지금 업데이트</a>
   </div>
+  <!--HEALTH-->
   $opsHtml
   $failureHtml
   $weeklyHtml

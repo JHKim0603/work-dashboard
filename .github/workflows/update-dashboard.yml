@@ -69,6 +69,8 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  # 자동 실행 점검(tools/health_check.py)이 세 대시보드의 실행 기록을 읽는다(2026-12-23).
+  actions: read
 
 concurrency:
   group: pages
@@ -196,6 +198,16 @@ jobs:
             echo "send=true" >> "$GITHUB_OUTPUT"
             echo "last delivery was '${last:-never}', today is $today KST - sending"
           fi
+
+      # 자동 실행 점검(2026-12-23): 주식·부동산·업무 대시보드 가운데 마지막 실행이 실패했거나, 26시간 넘게 성공이 없거나,
+      # 지난 발송일 메일이 빠졌거나, 토큰 만료가 30일 안이면 메일 맨 위 <!--HEALTH--> 자리에 '자동 실행 점검' 상자를 넣는다.
+      # 정상인 날은 아무것도 넣지 않는다. 이 메일은 회사 주소로 가므로 공개 저장소 셋만 본다(비공개 저장소 이름은 이 파일과 실행 기록에 적지 않음).
+      # 메일을 안 보내는 실행에서도 돌려 표현 검사(아래 Check wording)까지 거치게 한다. 실패해도 메일은 상자 없이 나간다.
+      - name: Check automation health
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/health_check.py email-summary.html
 
       # 메일 그림: 대시보드와 같은 자료로 그래프 PNG 를 만들고 메일 본문 자리표시에 끼운다(mail_charts.py).
       # 우분투 실행 환경에는 한글 글꼴이 없어 나눔고딕을 설치한다. 실패해도 메일은 그림 없이 글로 나간다.
