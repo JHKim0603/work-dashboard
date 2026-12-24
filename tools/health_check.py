@@ -27,11 +27,13 @@ import urllib.request
 OWNER = "JHKim0603"
 WORKFLOW = "update-dashboard.yml"
 ALL_DAYS = {1, 2, 3, 4, 5, 6, 7}
-# (저장소, 메일에 쓰는 이름, 메일 보내는 KST 요일(월=1 … 일=7))
+# (저장소, 메일에 쓰는 이름, 메일 보내는 KST 요일(월=1 … 일=7), 기본 브랜치)
+# 기본 브랜치 실행만 센다(2026-12-24). 스크립트를 브랜치에서 메일 없이 시험하면 Pages 배포가 막혀 실행이 '실패'로 끝나는데,
+# 그 시험 실행이 마지막 실행이면 '마지막 실행이 실패했다'고 잘못 알리게 된다.
 REPOS = [
-    ("stockdashboard", "주식 대시보드", {2, 3, 4, 5, 6}),
-    ("realestate-dashboard", "부동산 대시보드", ALL_DAYS),
-    ("work-dashboard", "업무 대시보드", ALL_DAYS),
+    ("stockdashboard", "주식 대시보드", {2, 3, 4, 5, 6}, "master"),
+    ("realestate-dashboard", "부동산 대시보드", ALL_DAYS, "main"),
+    ("work-dashboard", "업무 대시보드", ALL_DAYS, "main"),
 ]
 # 만료일이 있는 토큰. 날짜는 발급일에서 센 대략값이라 '무렵'으로 적는다.
 TOKENS = [
@@ -114,10 +116,10 @@ def token_issues(today):
 
 def check(now):
     issues, links = [], []
-    for repo, name, days in REPOS:
+    for repo, name, days, branch in REPOS:
         try:
             since = (now - dt.timedelta(days=3)).strftime("%Y-%m-%d")
-            runs = api(f"/repos/{OWNER}/{repo}/actions/workflows/{WORKFLOW}/runs?per_page=60&created=%3E%3D{since}")["workflow_runs"]
+            runs = api(f"/repos/{OWNER}/{repo}/actions/workflows/{WORKFLOW}/runs?per_page=60&branch={branch}&created=%3E%3D{since}")["workflow_runs"]
             own = os.environ.get("GITHUB_RUN_ID")
             runs = [r for r in runs if str(r.get("id")) != own]
             runs.sort(key=lambda r: r.get("updated_at", ""), reverse=True)
