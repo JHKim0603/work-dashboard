@@ -1,7 +1,7 @@
 {
   "B027": "2026-12-10",
   "brent": "2026-12-31",
-  "D047": "2026-12-31",
+  "D047": "2027-01-01",
   "drybulk": "2026-12-31",
   "exp-k2co3": "2026-11",
   "exp-k2co3-vol": "2026-11",
@@ -26,7 +26,7 @@
   "safe-freight": "2027-Q1:인하",
   "scfi": "2026-12-31",
   "trend-B027": "flat",
-  "trend-brent": "down",
+  "trend-brent": "mixed",
   "trend-D047": "down",
   "trend-drybulk": "up",
   "trend-kcci": "flat",
@@ -36,6 +36,6 @@
   "trend-pp": "down",
   "trend-scfi": "up",
   "trend-usdkrw": "flat",
-  "usdkrw": "2026-12-31",
+  "usdkrw": "2027-01-01",
   "wti": "2026-12-31"
 }
